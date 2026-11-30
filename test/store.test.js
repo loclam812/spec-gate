@@ -58,7 +58,8 @@ describe('store location outside ~/.claude', () => {
   it('refuses to run while the store still sits at ~/.claude/spec-gate', () => {
     const dir = home()
     mkdirSync(join(dir, '.claude', 'spec-gate', 'projects'), { recursive: true })
-    assert.match(legacyStoreProblem({}, dir), /mv .*\.claude\/spec-gate .*\.spec-gate/)
+    const problem = legacyStoreProblem({}, dir)
+    assert.ok(problem.endsWith(`Move it first: mv ${join(dir, '.claude', 'spec-gate')} ${join(dir, '.spec-gate')}`), problem)
   })
 
   it('accepts a symlink left at the old path', () => {
