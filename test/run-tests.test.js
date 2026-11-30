@@ -135,6 +135,14 @@ it('wrongReasons refuses a failure typed as a timeout', () => {
   assert.match(lines[0], /\(timeout\)/)
 })
 
+it('wrongReasons refuses a vitest timeout, but not an assertion that quotes one', () => {
+  const vitest = 'Test timed out in 15000ms.\nIf this is a long-running test, pass a timeout value as the last argument or configure it globally with "testTimeout".'
+  const lines = wrongReasons(red({ 'C1: x': failure(vitest, { type: 'Error' }) }), ['C1'])
+  assert.equal(lines.length, 1)
+  assert.match(lines[0], /\(timeout\)/)
+  assert.equal(failureKind(failure("expected 'Test timed out in 5ms' to be 'done'", { type: 'AssertionError' })), 'assertion')
+})
+
 it('wrongReasons accepts a file that did not load on a missing symbol only when the source names a case', () => {
   const unloaded = { file: 'b.test.js', status: 'red', timedOut: false, tests: [{ name: 'b.test.js', status: 'fail' }], failures: { 'b.test.js': failure("Cannot find module '../src/refund.js'") } }
   assert.deepEqual(wrongReasons(unloaded, ['C1', 'C2'], { source: 'it("C1: a") it("C2: b")' }), [])

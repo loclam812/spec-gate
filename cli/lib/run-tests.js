@@ -105,7 +105,7 @@ export function runSuite(repo, { stack, root }, timeoutS = 1800, { maxFailures =
   const named = (status) => (run.timedOut || tests.length === 0 ? null : tests.filter((test) => test.status === status).map((test) => test.name))
   const failing = named('fail')
   const stopped = maxFailures !== null && command !== stack.suite_command && failing !== null && failing.length >= maxFailures
-  return { failing, passing: named('pass'), files: failingFiles(repo, root, stack, xml, failing ?? []), stopped, output: run.output.slice(-4000) }
+  return { failing, passing: named('pass'), files: failingFiles(repo, root, stack, xml, failing ?? []), failures: reportFailures(stack.report, xml), stopped, output: run.output.slice(-4000) }
 }
 
 function failingFiles(repo, root, stack, xml, failing) {
@@ -142,7 +142,8 @@ export function caseIdsMissing(repo, files, caseIds) {
 const firstLine = (text) => text.split('\n').map((line) => line.trim()).find(Boolean) ?? ''
 const PLAYWRIGHT_LOCATION = /^\S+:\d+:\d+ /
 const MISSING_SYMBOL = /Cannot find module|has no exported member|Cannot find name '|Failed to resolve import|Failed to load url|is not a function|is not defined|is not a constructor|does not provide an export named|undefined: \w+|cannot find package|no required module provides package|has no field or method|error CS(0103|0117|0234|0246|1061|1501|1729|7036)\b/
-const TIMEOUT = /Test timeout of \d+ms exceeded|\btimed out after\b|Exceeded timeout of \d+ ?ms/i
+// vitest's wording is anchored: an assertion can quote it inside its expected value.
+const TIMEOUT = /Test timeout of \d+ms exceeded|\btimed out after\b|Exceeded timeout of \d+ ?ms|^Test timed out in \d+ ?ms/i
 const SYNTAX = /\bSyntaxError\b|Unexpected token|error CS1(0[0-5]\d|51[349]|525)\b/
 const NETWORK = /ECONNREFUSED|ERR_CONNECTION_REFUSED|ENOTFOUND|getaddrinfo/
 

@@ -6,6 +6,7 @@ import { discoverProfile, screenNames } from './lib/profile.js'
 import { riskSignals } from './lib/risk.js'
 import { writeJson } from './lib/files.js'
 import { createRun, latestRunId, loadState, runsDir } from './lib/run-store.js'
+import { withRepoLock } from './lib/repo-lock.js'
 import { verifyRun } from './lib/verify.js'
 import { adoptTests, nextInstruction, submitStep } from './lib/tests-steps.js'
 import { runBlindQc } from './lib/qc-runner.js'
@@ -71,8 +72,10 @@ function blindQc(values, env, out) {
 function adopt(values, rest, env, out) {
   const files = values.file ?? []
   if (files.length === 0) throw new Error('adopt: give each test file with --file <path>')
-  const { created, repo } = newRun('adopt', values, rest, env)
-  const { step, errors } = adoptTests({ dir: created.dir, repo, env, state: created.state }, files)
+  const { created, step, errors } = withRepoLock(resolve(values.repo), 'tests adopt', env, () => {
+    const { created, repo } = newRun('adopt', values, rest, env)
+    return { created, ...adoptTests({ dir: created.dir, repo, env, state: created.state }, files) }
+  })
   print(out, errors.length > 0 ? { run: created.id, step, errors } : { run: created.id, step, report: join(created.dir, 'report.md') })
   return errors.length > 0 ? 1 : 0
 }
@@ -87,7 +90,9 @@ export function runTests(argv, { env = process.env, out = process.stdout } = {})
     return 0
   }
   if (command === 'submit') {
-    const { state, errors } = submitStep(openRun(values, env), { answers: values.answers, approve: values.approve, reject: values.reject })
+    const run = openRun(values, env)
+    const submit = () => submitStep(run, { answers: values.answers, approve: values.approve, reject: values.reject })
+    const { state, errors } = run.state.step === 'write-tests' ? withRepoLock(run.repo, 'tests submit', env, submit) : submit()
     print(out, { step: state.step, errors })
     return errors.length > 0 ? 1 : 0
   }
@@ -108,12 +113,27 @@ export function runTests(argv, { env = process.env, out = process.stdout } = {})
   throw new Error(USAGE)
 }
 
+const STALE_PICK_HOURS = 24
+
+// Without --run, verify checks the latest run of the tree, which can belong to a change finished days ago.
+function stalePick(run) {
+  const [, date, time, ms] = run.state.id.match(/^(\d{8})-(\d{6})-(\d{3})-/) ?? []
+  if (!date) return null
+  const started = Date.parse(`${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6)}T${time.slice(0, 2)}:${time.slice(2, 4)}:${time.slice(4)}.${ms}Z`)
+  const hours = (Date.now() - started) / 3_600_000
+  if (!(hours >= STALE_PICK_HOURS)) return null
+  const days = Math.floor(hours / 24)
+  const request = readFileSync(join(run.dir, 'request.md'), 'utf8').split('\n').find((line) => line.trim())?.trim().slice(0, 120) ?? ''
+  return `verify picked run ${run.state.id}, the latest of this working tree, which started ${days} day${days === 1 ? '' : 's'} ago for "${request}". If that is not the change being checked, pass --run <id>.`
+}
+
 export function runVerify(argv, { env = process.env, out = process.stdout } = {}) {
   const { values } = parseArgs({ args: argv, options: OPTIONS })
   const run = openRun(values, env)
   if (run.state.step !== 'done') throw new Error(`verify: run ${run.state.id} is at step ${run.state.step}; finish spec-gate tests first`)
-  const { ok } = verifyRun(run)
-  print(out, { ok, report: join(run.dir, 'verify.md') })
+  const warning = values.run ? null : stalePick(run)
+  const { ok } = withRepoLock(run.repo, 'verify', env, () => verifyRun(run, { warning }))
+  print(out, { ok, report: join(run.dir, 'verify.md'), ...(warning ? { warning } : {}) })
   return ok ? 0 : 1
 }
 
