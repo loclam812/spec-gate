@@ -7,7 +7,10 @@ allowed-tools: Bash(node:*), Read
 # verify-changes
 
 Run `node "${CLAUDE_PLUGIN_ROOT}/cli/spec-gate.js" verify` from the repository root (it takes the
-latest run of this working tree; pass `--run <id>` for another). Show the user the `report`: the
+latest run of this working tree; pass `--run <id>` for another). When the output has a `warning`,
+the run it picked may not be the change at hand: say so first. If verify stops because another
+spec-gate command is running tests in this working tree, wait for it to end and run verify again.
+Show the user the `report`: the
 result, then changed test and helper files, red tests, regressions and gaps. A failure is the user's to fix;
 never edit a test to make it pass. When the user approves changing a guarded test or helper (the design
 or an expectation changed), edit it, then run

@@ -3,13 +3,14 @@ import { join } from 'node:path'
 import { parse } from 'yaml'
 import { readJson } from './files.js'
 import { stackFor } from './profile.js'
-import { changedSince, runSuite, runTestFile, suiteTargets } from './run-tests.js'
+import { changedSince, failureKind, headline, runSuite, runTestFile, suiteTargets } from './run-tests.js'
 import { logEvent } from './run-log.js'
 import { buildTrace } from './trace.js'
 
 const at = (run, name) => join(run.dir, name)
 const NEW_FAILURES_TO_STOP = 5
 const bullets = (items) => (items.length > 0 ? items.join('\n') : 'None.')
+const ERROR_CHARS = 200
 
 function passesAlone(run, profile, files) {
   const results = new Map()
@@ -20,6 +21,8 @@ function passesAlone(run, profile, files) {
     return results.get(file).some((test) => test.name === name && test.status === 'pass')
   }
 }
+
+const regression = (test, failure) => (failure ? { test, kind: failureKind(failure), error: headline(failure).slice(0, ERROR_CHARS) } : { test })
 
 function suiteRegressions(run, profile, files) {
   const baseline = existsSync(at(run, 'suite-baseline.json')) ? readJson(at(run, 'suite-baseline.json')) : {}
@@ -48,7 +51,8 @@ function suiteRegressions(run, profile, files) {
     ]
     const stopped = now.stopped ? [`${target.key} stopped after ${now.failing.length} failures; more tests may be broken`] : []
     const notCompared = unrecorded.map((name) => `not compared: ${name} fails now but did not pass when the suite was recorded`)
-    return { broken, notes: [...notCompared, ...flaky, ...stopped] }
+    const failure = (name) => rerun.failures?.[name] ?? now.failures?.[name]
+    return { broken: broken.map((name) => regression(name, failure(name))), notes: [...notCompared, ...flaky, ...stopped] }
   })
   const comparable = new Set(suiteTargets(profile, run.repo, files).map((target) => target.stack.name))
   const unreported = [...new Set(files.map((file) => stackFor(profile, file)?.name).filter((name) => name && !comparable.has(name)))]
@@ -79,15 +83,16 @@ function resultLine(ok, changes) {
   return `**Result:** pass, with ${plural(dropped, 'case')} dropped and ${plural(amended, 'test')} amended after the tests were written; check the reasons under Notes`
 }
 
-function renderVerify({ run, edited, existing, red, regressions, traced, notes, ok, changes = [] }) {
+function renderVerify({ run, edited, existing, red, regressions, traced, notes, ok, changes = [], warning = null }) {
   return `${[
     `# spec-gate verify ${run.state.id}`,
     resultLine(ok, changes),
+    ...(warning ? [`**Warning:** ${warning}`] : []),
     traced.section,
     `## Changed test and helper files\n\n${bullets(edited.map((file) => `- ${file} changed after the tests were written`))}`,
     existingSection(existing),
     `## Red tests\n\n${bullets(red.map((result) => `- ${result.file}: ${result.status}`))}`,
-    `## Regressions\n\n${bullets(regressions.map((name) => `- ${name}`))}`,
+    `## Regressions\n\n${bullets(regressions.map(({ test, kind, error }) => (kind ? `- ${test} (${[kind, error].filter(Boolean).join(': ')})` : `- ${test}`)))}`,
     `## Gaps\n\n${bullets(traced.gaps)}`,
     `## Notes\n\n${bullets(notes.map((note) => `- ${note}`))}`,
   ].join('\n\n')}\n`
@@ -104,7 +109,7 @@ function adoptedTrace(run, files, results) {
   }
 }
 
-export function verifyRun(run) {
+export function verifyRun(run, { warning = null } = {}) {
   const guard = readJson(at(run, 'guard.json'))
   const files = Object.keys(guard)
   const profile = readJson(at(run, 'profile.json'))
@@ -117,8 +122,8 @@ export function verifyRun(run) {
   const traced = run.state.adopted ? adoptedTrace(run, files, results) : buildTrace({ casesDoc: parse(readFileSync(at(run, 'cases.yaml'), 'utf8')), repo: run.repo, files, results })
   const ok = edited.length === 0 && red.length === 0 && regressions.length === 0 && traced.gaps.length === 0
   const dropped = existsSync(at(run, 'decisions.md')) ? readFileSync(at(run, 'decisions.md'), 'utf8').split('\n').filter((line) => line.startsWith('- Dropped ') || line.startsWith('- Amended ')) : []
-  const markdown = renderVerify({ run, edited, existing, red, regressions, traced, notes: [...notes, ...dropped.map((line) => line.slice(2))], ok, changes: dropped.filter((line) => !line.includes(' at write-tests:')) })
+  const markdown = renderVerify({ run, edited, existing, red, regressions, traced, notes: [...notes, ...dropped.map((line) => line.slice(2))], ok, changes: dropped.filter((line) => !line.includes(' at write-tests:')), warning })
   writeFileSync(at(run, 'verify.md'), markdown)
-  logEvent(run.dir, { kind: 'verify', ok, red: red.length, regressions: regressions.length, edited: edited.length, existing_edited: existing?.length ?? null })
+  logEvent(run.dir, { kind: 'verify', ok, red: red.length, regressions: regressions.length, edited: edited.length, existing_edited: existing?.length ?? null, ...(regressions.length > 0 ? { failures: regressions } : {}) })
   return { ok, markdown }
 }

@@ -123,7 +123,10 @@ one another run added since, is listed under Notes as not compared; a run snapsh
 kept only the failing tests, so there every new failure is still a suspect. jest has no per-test report here, so its suite is noted,
 not compared. Gaps name each case without a green test. A new failure counts as a regression only if it fails
 again on a rerun; one that passes is listed as flaky. One that fails both suite runs but passes when
-its file runs alone is listed as suite only (the suite's load or order broke it, not the change). A guarded test the user agreed to change is
+its file runs alone is listed as suite only (the suite's load or order broke it, not the change). Each
+regression names its failure kind (assertion, timeout, …) and the first line of its error; the
+verify line in `events.jsonl` keeps them too, so the next verify, which rewrites `verify.md`, does not
+lose why an earlier one failed. A guarded test the user agreed to change is
 re-guarded with `spec-gate tests amend` and listed in the report; a pass that rests on a drop or
 an amend says so in its Result line, with the counts. A changed helper fails verify the
 same way and is amended the same way, and amending a helper that was deleted stops guarding it. A
@@ -134,7 +137,13 @@ a re-checkout under `core.autocrlf` is not an edit. verify lists each one edited
 deleted since under "Existing tests changed", without failing on it, because an old test may
 rightly change with an interface but may also have been weakened to let the change through. `spec-gate verify` exits non-zero when
 anything is red. With many failing browser tests, each waits for its timeout, so verify can take
-minutes.
+minutes. Without `--run`, verify checks the latest run of the working tree; when that run started
+more than a day ago, the report and the JSON output carry a warning naming the run and its request.
+
+Only one spec-gate command at a time runs tests in a working tree: `verify`, `tests adopt` and the
+`tests submit` that checks the written tests stop with the holder's command and pid while another
+one runs there, because they share the report file and two suites at once fail tests on load.
+The lock is `locks/<hash>.json` in the store; a lock whose process has ended is taken over.
 
 ### What it writes where
 
@@ -241,6 +250,7 @@ projects/<slug>/eval/<id>/spec/*.md       the requirement as it read before the 
 projects/<slug>/eval/<id>/truth.yaml      where the bug sits in the spec; never shown to a candidate
 projects/<slug>/eval/<id>/runs/<candidate>-<n>/   collected tests, logs, verdict.json
 candidates/<name>/                        your own candidates
+locks/<hash>.json                         the command running tests in a working tree, while it runs
 ```
 
 `<slug>` is the repository's normalised remote URL, e.g. `github.com-acme-shop`.

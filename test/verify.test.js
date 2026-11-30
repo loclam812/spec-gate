@@ -1,7 +1,9 @@
 import { it } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { spawn } from 'node:child_process'
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
+import { lockPath } from '../cli/lib/repo-lock.js'
 import { FIXED_TOTAL, writeFile } from './helpers.js'
 import { stringify } from 'yaml'
 import { C1_TEST, CASES, LEGACY_RED, OLD_TEST, REQUEST, setup, toDone } from './tests-helpers.js'
@@ -23,8 +25,55 @@ it('verify fails on a test that passed before the change and fails after it', ()
   writeFile(repo, 'src/total.js', 'export function total() {\n  return 6\n}\n')
   const result = verify()
   assert.equal(result.code, 1)
-  assert.match(report(result), /## Regressions\n\n- test > one item at quantity one costs its price\n/)
+  assert.match(report(result), /## Regressions\n\n- test > one item at quantity one costs its price \(assertion: Expected values to be strictly equal:\)\n/)
   assert.doesNotMatch(report(result).split('## Regressions')[1].split('## Gaps')[0], /legacy check/)
+})
+
+it('a failed verify keeps each regression and its error in the run log, which the next verify does not overwrite', () => {
+  const { repo, cli, verify } = setup({ extraTests: { 'test/old.test.js': OLD_TEST } })
+  toDone(cli, repo)
+  writeFile(repo, 'src/total.js', 'export function total() {\n  return 6\n}\n')
+  const failed = verify()
+  writeFile(repo, 'src/total.js', FIXED_TOTAL)
+  assert.equal(verify().code, 0)
+  const events = readFileSync(join(dirname(failed.json.report), 'events.jsonl'), 'utf8').trim().split('\n').map((line) => JSON.parse(line))
+  const [first, second] = events.filter((event) => event.kind === 'verify')
+  assert.equal(first.regressions, 1)
+  assert.deepEqual(first.failures, [{ test: 'test > one item at quantity one costs its price', kind: 'assertion', error: 'Expected values to be strictly equal:' }])
+  assert.equal(second.failures, undefined)
+})
+
+it('verify stops while another spec-gate process runs tests in the same working tree', () => {
+  const { repo, env, cli, verify } = setup()
+  toDone(cli, repo)
+  const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore' })
+  try {
+    const path = lockPath(repo, env)
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, JSON.stringify({ pid: child.pid, command: 'verify', repo, started: '2026-11-30T10:00:00.000Z' }))
+    assert.throws(() => verify(), /verify: spec-gate verify \(pid \d+, started .*\) is running tests in this working tree/)
+  } finally {
+    child.kill()
+  }
+})
+
+it('verify warns when the run it picked by itself started more than a day ago, and not when --run names it', () => {
+  const { repo, cli, verify } = setup()
+  toDone(cli, repo)
+  const runDir = dirname(cli('next').json.report)
+  const stamp = new Date(Date.now() - 3 * 24 * 3600 * 1000).toISOString().replace(/[-:]/g, '').replace('T', '-').replace('.', '-').replace('Z', '')
+  const id = `${stamp}-${basename(runDir).slice(-4)}`
+  const statePath = join(runDir, 'state.json')
+  writeFileSync(statePath, JSON.stringify({ ...JSON.parse(readFileSync(statePath, 'utf8')), id }))
+  renameSync(runDir, join(dirname(runDir), id))
+  writeFile(repo, 'src/total.js', FIXED_TOTAL)
+  const picked = verify()
+  const warning = `verify picked run ${id}, the latest of this working tree, which started 3 days ago for "${REQUEST}". If that is not the change being checked, pass --run <id>.`
+  assert.equal(picked.json.warning, warning)
+  assert.match(report(picked), new RegExp(`\\*\\*Result:\\*\\* pass\\n\\n\\*\\*Warning:\\*\\* ${warning.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\n`))
+  const named = verify('--run', id)
+  assert.equal(named.json.warning, undefined)
+  assert.doesNotMatch(report(named), /Warning/)
 })
 
 it('verify reports an edited guarded test file and leaves it as it is', () => {
@@ -123,7 +172,7 @@ it('a run recorded before passing tests were kept counts every new failure as a 
   writeFile(repo, 'src/total.js', FIXED_TOTAL)
   const result = verify()
   assert.equal(result.code, 1)
-  assert.match(report(result), /## Regressions\n\n- test > a later feature not built yet\n/)
+  assert.match(report(result), /## Regressions\n\n- test > a later feature not built yet \(other: not built\)\n/)
 })
 
 it('verify lists an existing test the change edited, without failing on it', () => {
