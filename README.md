@@ -337,10 +337,15 @@ sample's `knowledge.md`, when present, is placed as the repository's
 `.claude/testing.md` before the run. `batch` runs it only when named with `--candidate spec-to-tests`.
 
 `~/.spec-gate/candidates/LOG.tsv` keeps one row per concept tried, so a dropped idea is not
-tried again: `id`, `date`, `source`, `hypothesis`, `target` (the miss group it aims at), `pair`
-(the two candidates compared), `result` (with where it comes from) and `status` (`kept`,
-`dropped`, `pending` while its runs are ordered, `waiting` while it needs data). Read it before
-proposing a candidate, and add the row when the pair is ordered.
+tried again: `id`, `date`, `source`, `hypothesis`, `target` (the miss group it aims at),
+`derived_from` (the samples whose misses suggested it; `-` when not recorded), `pair` (the two
+candidates compared), `result` (with where it comes from) and `status` (`kept`, `kept (shipped,
+not proven)`, `dropped`, `pending` while its runs are ordered, `waiting` while it needs data). Read
+it before proposing a candidate, and add the row, with its stop rule, when the pair is ordered.
+Whatever the stop rule, `kept` needs at least 3 runs per sample on both sides, more paired wins
+than losses, and at least one win on a sample outside `derived_from`, since a candidate built from
+some samples' misses can win there by fitting them; a candidate shipped without that is
+`kept (shipped, not proven)`.
 
 ## Running
 
