@@ -129,3 +129,19 @@ it('a case may claim basis decision only when an answer or a project decision is
   assert.match(casesDocErrors(doc, { ...CONTEXT, decisionsRecorded: false }).join('\n'), /case C3: basis is decision, but no answer or project decision is on record; use request or assumed/)
   assert.doesNotMatch(casesDocErrors(doc, { ...CONTEXT, decisionsRecorded: true }).join('\n'), /basis is decision/)
 })
+
+it('a then that offers two outcomes is refused', () => {
+  const cases = [
+    { ...DOC.cases[0], then: 'it is either refused or queued' },
+    { ...DOC.cases[1], then: 'the user sees an error and/or a toast' },
+  ]
+  assert.deepEqual(casesDocErrors({ ...DOC, cases }, CONTEXT), [
+    'case C1: then offers two outcomes ("either … or", "and/or"); pick the one the purpose of the feature implies and mark it assumed, or ask',
+    'case C2: then offers two outcomes ("either … or", "and/or"); pick the one the purpose of the feature implies and mark it assumed, or ask',
+  ])
+})
+
+it('one outcome that names several things is not refused', () => {
+  const cases = [{ ...DOC.cases[0], then: 'neither the edit nor the delete button shows' }, { ...DOC.cases[1], then: 'it is not shown to either user' }]
+  assert.deepEqual(casesDocErrors({ ...DOC, cases }, CONTEXT), [])
+})

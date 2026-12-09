@@ -16,7 +16,7 @@ import { logEvent, readEvents } from './run-log.js'
 import { saveState } from './run-store.js'
 import { changedSince, didNotLoad, failureKind, hashFiles, runSuite, runTestFile, suiteTargets, wrongReasons } from './run-tests.js'
 import { projectDir, repoSlug } from './store.js'
-import { mentionsId, splitRequest } from './text.js'
+import { mentionsId, mockedImports, splitRequest } from './text.js'
 
 const PROMPTS = fileURLToPath(new URL('../../prompts', import.meta.url))
 const NO_KNOWLEDGE = 'No knowledge file was found; follow the conventions of the tests next to the code.'
@@ -159,6 +159,7 @@ function testsReport(run, results) {
     return runner && runner !== 'playwright' ? [`- ${c.id} (e2e): ${file} runs on ${runner}, not in a browser`] : []
   })
   const assumed = cases.filter((c) => c.basis === 'assumed').map((c) => `- ${c.id}: ${c.then}`)
+  const mocks = strings(written?.files).flatMap((file) => mockedImports(readText(join(run.repo, file))).map((specifier) => `- ${file} mocks ${specifier}, which it also imports`))
   return [
     '# Tests written',
     '',
@@ -185,6 +186,10 @@ function testsReport(run, results) {
     '## Below their layer',
     '',
     ...(belowLayer.length > 0 ? belowLayer : ['None.']),
+    '',
+    '## Mocks of imported code',
+    '',
+    ...(mocks.length > 0 ? mocks : ['None.']),
     '',
   ].join('\n')
 }
