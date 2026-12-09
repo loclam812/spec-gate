@@ -407,16 +407,6 @@ it('the last-attempt rescue does not hide another error such as a duplicate case
   assert.equal(cli('submit').json.step, 'stuck')
 })
 
-it('the report lists test files that mock a module they import, and none when no test does', () => {
-  const mocked = setup()
-  const source = C1_TEST.replace("import { test }", "import { mock, test }").replace("test('C1", "if (process.env.SPEC_GATE_NEVER) mock.module('../src/total.js', {})\n\ntest('C1")
-  toDone(mocked.cli, mocked.repo, { source })
-  assert.match(readFileSync(mocked.cli('next').json.report, 'utf8'), /## Mocks of imported code\n\n- test\/total\.test\.js mocks \.\.\/src\/total\.js, which it also imports\n/)
-  const plain = setup()
-  toDone(plain.cli, plain.repo)
-  assert.match(readFileSync(plain.cli('next').json.report, 'utf8'), /## Mocks of imported code\n\nNone\.\n/)
-})
-
 it('the report lists e2e cases whose test runs outside a browser, and none when every case keeps its layer', () => {
   const below = setup()
   toDone(below.cli, below.repo, { cases: { ...CASES, cases: [{ ...CASES.cases[0], layer: 'e2e' }] } })

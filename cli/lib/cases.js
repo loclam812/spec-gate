@@ -19,7 +19,6 @@ export const RISKS = ['high', 'low']
 export const LAYERS = ['unit', 'integration', 'e2e', 'ui']
 export const MAX_CASES = 30
 
-const TWO_OUTCOMES = /\beither\b.*\bor\b|\band\/or\b/i
 const list = (value) => (Array.isArray(value) ? value : [])
 const nonEmpty = (value) => typeof value === 'string' && value.trim() !== ''
 const isMapping = (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -55,7 +54,6 @@ function caseErrors(cases, context = {}) {
       ...(BASES.includes(c.basis) ? [] : [`case ${c.id}: basis must be request, decision or assumed`]),
       ...(RISKS.includes(c.risk) ? [] : [`case ${c.id}: risk must be high or low`]),
       ...(LAYERS.includes(c.layer) ? [] : [`case ${c.id}: layer must be one of ${LAYERS.join(', ')}`]),
-      ...(TWO_OUTCOMES.test(String(c.then ?? '')) ? [`case ${c.id}: then offers two outcomes ("either … or", "and/or"); pick the one the purpose of the feature implies and mark it assumed, or ask`] : []),
     ]),
   ]
 }

@@ -65,8 +65,7 @@ verify-changes:  guarded files unchanged → existing tests edited listed → ne
   A case's basis is `request`, `decision` (the user's answer), `domain` (what the plain purpose of
   the feature or the rules of its field fix) or `assumed`; Ready lists the `domain` and `assumed`
   ones, and every high-risk `request` or `decision` case under "High risk, taken as given". A
-  `decision` case is refused while no answer or project decision is on record, and so is a `then`
-  that offers two outcomes ("either … or", "and/or"). Answers are also kept per repository in the store's `decisions.md`, and later runs' QC
+  `decision` case is refused while no answer or project decision is on record. Answers are also kept per repository in the store's `decisions.md`, and later runs' QC
   reads them instead of asking again; an `unknown` answer is not kept. A question already answered
   in the run is refused, and so is an assumed case whose risk drops from high to low.
   A high-risk case may be assumed only when the round already asks four questions or its question
@@ -110,10 +109,6 @@ verify-changes:  guarded files unchanged → existing tests edited listed → ne
 - **done** snapshots the failing and passing tests of each runner's whole suite and writes `report.md`. Its
   "Below their layer" section lists each `e2e` case whose test runs outside a browser (any runner
   but Playwright): the test passes or fails without proving the flow a user clicks through.
-  Its "Mocks of imported code" section lists each written test file that mocks a module it also
-  imports or requires (`vi.mock`, `jest.mock`, `jest.doMock`, `mock.module`), which may stub the code under
-  test; it is a hint, not a refusal, since a partial mock of a neighbour is sometimes right. Go and
-  .NET mocks are not seen.
 
 Test files run with Go, vitest, jest or `node --test`, with Playwright when `playwright.config.*`
 names a `testDir`, and with `dotnet test` when a tracked `*.csproj` references xUnit, NUnit or MSTest
