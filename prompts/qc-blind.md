@@ -53,9 +53,9 @@ each a sentence or two a user could ask for on its own, ordered so each builds o
 - Never lower a case's risk to get past a check: ask about it or settle it.
 - An answer of `unknown` settles nothing: a case that rests on it stays `basis: assumed`, never
   `decision`.
-- Each `then` states one outcome a test can check. Never write "A or B", "either", or "is hidden
-  or shows …": pick the outcome the purpose of the feature implies and mark it `basis: assumed`,
-  or ask.
+- Each `then` states one outcome a test can check, never "A or B", "either", or "is hidden
+  or shows …". When the request leaves two outcomes open, treat it like any other gap: ask if
+  it is high risk, otherwise pick one and mark it `basis: assumed`.
 - Ask at most 4 questions per round. The person answering has not seen the packet. Write each
   question in plain words a product owner understands: say what the feature is in one clause, give
   a concrete example with numbers ("a cart holds 3 of one item and 1 of another: does it count 2 items or
