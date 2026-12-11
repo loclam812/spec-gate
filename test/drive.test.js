@@ -203,6 +203,16 @@ it('a knowledge file the pre-fix tree tracks is restored after the run', () => {
   assert.equal(spawnSync('git', ['status', '--porcelain', '--', '.claude'], { cwd: sides.pre, encoding: 'utf8' }).stdout, '')
 })
 
+it("a candidate's knowledge file for the sample replaces the sample's own", () => {
+  const { sample, sides, candidate } = setup({ knowledge: KNOWLEDGE_FULL })
+  const dir = tempDir()
+  writeFile(dir, 'knowledge/demo-1.md', '# Testing knowledge: shop\n\n## Domain terms\n\n- floating date: a calendar date with no time zone\n')
+  const { env, log } = stubEnv({})
+  driveSpecToTests({ ...candidate, dir }, sample, sides.pre, tempDir(), { env, hide: [sides.post], watch: [sides.post] })
+  assert.match(readFileSync(log, 'utf8'), /floating date: a calendar date with no time zone/)
+  assert.doesNotMatch(readFileSync(log, 'utf8'), /## Where tests go/)
+})
+
 it('a sample knowledge file reaches the writer as the repository knowledge file', () => {
   const { sample, sides, candidate } = setup({ knowledge: KNOWLEDGE_FULL })
   const { env, log } = stubEnv({})

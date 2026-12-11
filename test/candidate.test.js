@@ -31,6 +31,7 @@ it('the built-in single-prompt candidate loads with defaults', () => {
   assert.equal(candidate.skill_dir, null)
   assert.deepEqual(candidate.allowed_tools, ['Read', 'Grep', 'Glob', 'Edit', 'Write'])
   assert.match(candidate.promptTemplate, /\{\{spec\}\}/)
+  assert.match(candidate.dir, /candidates[\\/]single-prompt$/)
 })
 
 it('a store candidate shadows the built-in one and resolves its skill_dir', () => {

@@ -334,7 +334,8 @@ QC read in `qc-reads.json`. A request the QC splits is driven part by part in th
 user would run them; each part keeps its artifacts under `spec-to-tests/part-<n>/` and gets its own
 deadline, and a part that ends stuck is named in `stuck.json` while the others still run. A
 sample's `knowledge.md`, when present, is placed as the repository's
-`.claude/testing.md` before the run. `batch` runs it only when named with `--candidate spec-to-tests`.
+`.claude/testing.md` before the run. A candidate directory may hold `knowledge/<sample-id>.md`, which takes
+its place for that sample, so two candidates can differ only in their knowledge file. `batch` runs it only when named with `--candidate spec-to-tests`.
 
 `~/.spec-gate/candidates/LOG.tsv` keeps one row per concept tried, so a dropped idea is not
 tried again: `id`, `date`, `source`, `hypothesis`, `target` (the miss group it aims at),

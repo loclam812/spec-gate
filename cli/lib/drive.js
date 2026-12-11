@@ -79,8 +79,14 @@ function timeLeft(timeoutS) {
   }
 }
 
-function placeKnowledge(sample, preDir) {
-  const knowledge = join(sample.dir, 'knowledge.md')
+// A candidate may carry its own knowledge file per sample, so two candidates can differ only in it.
+function knowledgeFor(candidate, sample) {
+  const own = candidate.dir ? join(candidate.dir, 'knowledge', `${sample.id}.md`) : null
+  return own && existsSync(own) ? own : join(sample.dir, 'knowledge.md')
+}
+
+function placeKnowledge(candidate, sample, preDir) {
+  const knowledge = knowledgeFor(candidate, sample)
   if (!existsSync(knowledge)) return null
   const target = join(preDir, '.claude', 'testing.md')
   const previous = existsSync(target) ? readFileSync(target, 'utf8') : null
@@ -166,7 +172,7 @@ export function driveSpecToTests(candidate, sample, preDir, outDir, { env = proc
   const runEnv = { ...env, SPEC_GATE_HOME: home, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }
   const requestFile = join(home, 'request.md')
   writeFileSync(requestFile, requestText(sample))
-  const placed = placeKnowledge(sample, preDir)
+  const placed = placeKnowledge(candidate, sample, preDir)
   const cli = cliFor(preDir, runEnv)
   const agents = []
   const record = (agent) => {

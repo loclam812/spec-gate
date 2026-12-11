@@ -30,6 +30,7 @@ export function loadCandidate(name, root) {
   return {
     ...config,
     name,
+    dir,
     skill_dir: config.skill_dir ? resolve(dir, config.skill_dir) : null,
     promptTemplate: readFileSync(join(dir, config.prompt), 'utf8'),
   }
