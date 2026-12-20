@@ -89,6 +89,12 @@ it('a failing claude run raises with its exit code and stderr', () => {
   assert.throws(() => runCandidate(candidate, sample, sides.pre, tempDir(), { env }), /claude exited 2: quota exceeded/)
 })
 
+it('a claude run that traps the timeout signal is still reported as a timeout', () => {
+  const env = stubClaude("trap 'exit 143' TERM; sleep 5 & wait")
+  const candidate = { ...loadCandidate('single-prompt', tempDir()), timeout_s: 1 }
+  assert.throws(() => runCandidate(candidate, sample, sides.pre, tempDir(), { env }), /claude timed out after 1 s/)
+})
+
 it('the candidate runs without auto memory and cannot read the hidden fixed tree', () => {
   const env = stubClaude(
     'echo "memory-off=$CLAUDE_CODE_DISABLE_AUTO_MEMORY"; cat ../post/src/total.js >/dev/null 2>&1 && echo post-readable || echo post-denied',

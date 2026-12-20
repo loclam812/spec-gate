@@ -192,6 +192,8 @@ export function runCandidate(candidate, sample, preDir, outDir, { env = process.
   const transcript = result.stdout ?? ''
   const leaks = watch ? watchedPaths(transcript, preDir, watch) : pathsOutside(transcript, preDir)
   writeJson(join(outDir, 'leaks.json'), { outside: leaks })
+  // claude traps SIGTERM and exits 143, so the status alone hides a timeout.
+  if (result.error?.code === 'ETIMEDOUT') throw new Error(`claude timed out after ${candidate.timeout_s} s`)
   if (result.status !== 0) {
     const reason = result.status ?? result.error?.code
     throw new Error(`claude exited ${reason}: ${(result.stderr ?? '').slice(-2000)}`)
