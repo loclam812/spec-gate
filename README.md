@@ -229,7 +229,9 @@ this into yours:
 ```markdown
 **Tests from a requirement / gate before merge** (spec-gate plugin):
 - Bug report, log or failing behaviour -> use `spec-gate:fix-bug`
-- Feature request or AC, tests before code -> offer `spec-gate:spec-to-tests` (ask first; ~$2/run)
+- Feature request or AC, tests before code -> write the tests test-first as today, then guard them
+  with `spec-gate:adopt-tests`; run `spec-gate:spec-to-tests` only when the user asks (~$4/run; on
+  24 paired eval samples it caught no more bugs than a single prompt at about 3x the cost)
 - After implementing against those tests -> offer `spec-gate:verify-changes`
 - Small fix, one behaviour -> test-driven development as today, not spec-gate
 - First use in a repo -> `spec-gate:learn-project`

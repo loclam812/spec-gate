@@ -1,6 +1,6 @@
 ---
 name: spec-to-tests
-description: Write tests for a feature request or acceptance criteria before implementing it — a blind QC decides the cases and asks only about risky gaps, then tests are written and proven red for the right reason. Offer it and ask before running; it spawns agents (about $2 a run).
+description: Write tests for a feature request or acceptance criteria before implementing it — a blind QC decides the cases and asks only about risky gaps, then tests are written and proven red for the right reason. Run it only when the user asks for it, never offer it unprompted: on 24 paired eval samples it caught no more bugs than a single test-writing prompt at about 3x the cost. It spawns agents (about $4 a run).
 argument-hint: "<request>"
 allowed-tools: Bash(node:*), Read, Write, Agent, AskUserQuestion
 ---
