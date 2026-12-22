@@ -4,12 +4,14 @@ import { basename, join } from 'node:path'
 
 const KEYS = ['in', 'out', 'cache_write_5m', 'cache_write_1h', 'cache_read']
 
-// USD per million tokens, in KEYS order. shortcut: Anthropic list prices cached 2026-10-06 (Haiku at
+// USD per million tokens, in KEYS order. shortcut: Anthropic list prices cached 2026-12-10 (Haiku at
 // its up-to-100K-prompt rate); update when prices change or a new model ships.
 const PRICES = {
   'claude-fable-5-1': [10, 50, 12.5, 20, 0.25],
+  'claude-opus-5-6': [4, 20, 5, 8, 0.2],
   'claude-opus-5-5': [4, 20, 5, 8, 0.2],
-  'claude-sonnet-5-5': [2, 10, 2.5, 4, 0.2],
+  'claude-sonnet-5-6': [2, 10, 2.5, 4, 0.1],
+  'claude-sonnet-5-5': [2, 10, 2.5, 4, 0.1],
   'claude-haiku-5-5': [0.1, 0.5, 0.125, 0.2, 0.01],
 }
 

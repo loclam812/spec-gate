@@ -27,7 +27,17 @@ it('a transcript is priced once per message, counting cache writes and reads at 
   const cost = agentCost(file)
   assert.equal(cost.model, 'claude-sonnet-5-5')
   assert.deepEqual(cost.tokens, { in: 1_000_000, out: 100_000, cache_write_5m: 1_000_000, cache_write_1h: 1_000_000, cache_read: 1_000_000 })
-  assert.equal(cost.usd, 2 + 1 + 2.5 + 4 + 0.2)
+  assert.equal(cost.usd, 2 + 1 + 2.5 + 4 + 0.1)
+})
+
+it('the 5.6 models are priced as Claude Code itself reported for a real call', () => {
+  const config = tempDir('sg-config-')
+  const usdOf = (model, written) =>
+    agentCost(writeTranscript(config, `${model}.jsonl`, [
+      assistant('m1', model, { input_tokens: 2, output_tokens: 4, cache_read_input_tokens: 12_022, cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: written } }),
+    ])).usd
+  assert.equal(usdOf('claude-opus-5-6', 7_536), 0.06278)
+  assert.equal(usdOf('claude-sonnet-5-6', 7_885), 0.032786)
 })
 
 it('a model without a known price keeps its tokens and has no usd', () => {
