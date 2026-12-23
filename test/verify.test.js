@@ -29,6 +29,34 @@ it('verify fails on a test that passed before the change and fails after it', ()
   assert.doesNotMatch(report(result).split('## Regressions')[1].split('## Gaps')[0], /legacy check/)
 })
 
+const oldTest = (name, items, expected) =>
+  `import { test } from 'node:test'\nimport assert from 'node:assert/strict'\nimport { total } from '../src/total.js'\n\ntest('${name}', () => {\n  assert.equal(total(${items}), ${expected})\n})\n`
+const BREAKS_ONE_ITEM = 'export function total(items) {\n  return items.length ? 6 : 0\n}\n'
+
+it('verify fails on a broken old test whose file also holds a test named with a greater-than sign', () => {
+  const arrow = OLD_TEST.replace("test('one item", "test('maps a -> b', () => {})\n\ntest('one item")
+  const { repo, cli, verify } = setup({ extraTests: { 'test/old.test.js': arrow } })
+  toDone(cli, repo)
+  writeFile(repo, 'src/total.js', BREAKS_ONE_ITEM)
+  const result = verify()
+  assert.equal(result.code, 1)
+  assert.match(report(result), /## Regressions\n\n- test > one item at quantity one costs its price \(assertion: /)
+})
+
+it('verify fails on a broken old test that shares its name with a passing test in another file', () => {
+  const { repo, cli, verify } = setup({
+    extraTests: {
+      'test/a-old.test.js': oldTest('totals the cart', '[{ price: 2, qty: 1 }]', 2),
+      'test/b-old.test.js': oldTest('totals the cart', '[]', 0),
+    },
+  })
+  toDone(cli, repo)
+  writeFile(repo, 'src/total.js', BREAKS_ONE_ITEM)
+  const result = verify()
+  assert.equal(result.code, 1)
+  assert.match(report(result), /## Regressions\n\n- test > totals the cart \(assertion: /)
+})
+
 it('a failed verify keeps each regression and its error in the run log, which the next verify does not overwrite', () => {
   const { repo, cli, verify } = setup({ extraTests: { 'test/old.test.js': OLD_TEST } })
   toDone(cli, repo)
