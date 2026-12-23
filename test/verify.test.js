@@ -157,7 +157,8 @@ it('verify fails when an old test file stops loading, since its tests passed whe
   writeFile(repo, 'src/tax.js', 'export const percent = 2\n')
   const result = verify()
   assert.equal(result.code, 1)
-  assert.match(report(result), /## Regressions\n\n- test > test\/old\.test\.js \(/)
+  // node --test names a file that did not load by its path, with \ on Windows.
+  assert.match(report(result), /## Regressions\n\n- test > test[\\/]old\.test\.js \(/)
   assert.match(report(result), /- not run: 1 test that passed when the suite was recorded did not run now: test > the rate is two\n/)
 })
 
