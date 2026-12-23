@@ -29,20 +29,71 @@ harness's `generate` also needs the Claude Code CLI.
 
 | Skill | When | Does |
 |---|---|---|
-| `/spec-gate:spec-to-tests <request>` | before implementing | a blind QC derives cases from the request, asks only about risky gaps, you approve once at Ready, then tests are written and proven red for the right reason |
-| `/spec-gate:verify-changes` | after implementing | the test files are unchanged, the new tests pass, the whole suite is compared with its state before the change, and a report traces every sentence of the request to a result |
 | `/spec-gate:fix-bug <evidence>` | a bug to fix | reproduce it as a failing test first (with the repository's own bug-reproduction skill when the knowledge file names one), adopt the test, fix, then verify-changes; when a failing test is impractical, it names the closest executable check, asks before fixing without a guard, and compares the test suites before and after the fix |
-| `/spec-gate:adopt-tests` | after another skill wrote a failing test (a bug reproduction), before the fix | each test must fail now for the right reason; the files are guarded and the suites snapshotted, so verify-changes can check the fix |
+| `/spec-gate:adopt-tests` | after another skill wrote a failing test (a bug reproduction, or tests written before a feature), before the fix | each test must fail now for the right reason, and code that is not written yet (a missing module or export) is one; the files are guarded and the suites snapshotted, so verify-changes can check the fix |
+| `/spec-gate:verify-changes` | after implementing | the test files are unchanged, the new tests pass, the whole suite is compared with its state before the change, and a report traces every sentence of the request to a result |
+| `/spec-gate:spec-to-tests <request>` | before implementing, only when you ask for it | a blind QC derives cases from the request, asks only about risky gaps, you approve once at Ready, then tests are written and proven red for the right reason |
 | `/spec-gate:learn-project` | first use in a repository, or when migrating an old test-writing skill | drafts the repository's testing knowledge file for you to review |
 
-Each run spawns agents and costs money, so the skills offer themselves and ask before running.
+`spec-to-tests` and `learn-project` spawn agents and cost money: `spec-to-tests` runs only when you
+ask for it, and `learn-project` asks first. `fix-bug`, `adopt-tests` and `verify-changes` spawn no
+agent; `verify-changes` asks before it runs, because it reruns the suites.
 
 ### The flow
 
 ```
-spec-to-tests:   discover → qc ⇄ ask → ready → write-tests → check → done
+fix-bug:         failing test that reproduces the bug → adopt-tests → fix → verify-changes
+adopt-tests:     tests exist → each red for the right reason → files guarded → suites snapshotted
 verify-changes:  guarded files unchanged → existing tests edited listed → new tests green → suites compared → verify.md
+spec-to-tests:   discover → qc ⇄ ask → ready → write-tests → check → done   (on request)
 ```
+
+Test files run with Go, vitest, jest or `node --test`, with Playwright when `playwright.config.*`
+names a `testDir`, and with `dotnet test` when a tracked `*.csproj` references xUnit, NUnit or MSTest
+(test files are `*Tests.cs` / `*Test.cs`, run from the nearest `*.csproj` as the class named like the
+file). A test file its runner finds no tests in, because the runner's config leaves it
+out (the runner says it found no tests), is refused, as is one no stack runs. A runner that could
+not start at all, such as Playwright whose `webServer` did not come up, is reported with that cause
+as a file that did not load, never as a file to move. `verify-changes` reruns the whole suite of each runner
+the new tests use; a test that passed in the snapshot and fails now is a regression, and tests
+already red at the start do not count. A failing test that did not pass in the snapshot, such as
+one another run added since, is listed under Notes as not compared, unless tests that passed in the
+snapshot no longer run: a file that stopped loading reports one new failure in place of its tests, so
+then the new failure is a suspect like any other. Snapshot tests that did not run are listed under
+Notes as not run; a Go package that stops compiling reports no failure at all, so there the note is
+the only sign. A run snapshotted before 0.7.7
+kept only the failing tests, so there every new failure is still a suspect. jest has no per-test report here, so its suite is noted,
+not compared. A suite that has a snapshot and now times out or reports no test fails verify, since
+nothing could be compared. A test name reported more than once (the same name in two files, packages
+or browser projects) is failing when any of them failed. Gaps name each case without a green test. A new failure counts as a regression only if it fails
+again on a rerun; one that passes is listed as flaky. One that fails both suite runs but passes when
+its file runs alone is listed as suite only (the suite's load or order broke it, not the change). Each
+regression names its failure kind (assertion, timeout, …) and the first line of its error; the
+verify line in `events.jsonl` keeps them too, so the next verify, which rewrites `verify.md`, does not
+lose why an earlier one failed. A guarded test the user agreed to change is
+re-guarded with `spec-gate tests amend` and listed in the report; a pass that rests on a drop or
+an amend says so in its Result line, with the counts. A changed helper fails verify the
+same way and is amended the same way, and amending a helper that was deleted stops guarding it. A
+drop re-guards only test files, so a helper edited for a drop needs its own amend. Every other test
+file is hashed when Ready is approved, before the writer starts (`existing-tests.json`; adopt hashes
+them when it adopts, so edits made before that are its baseline). Hashes ignore CRLF versus LF, so
+a re-checkout under `core.autocrlf` is not an edit. verify lists each one edited or
+deleted since under "Existing tests changed", without failing on it, because an old test may
+rightly change with an interface but may also have been weakened to let the change through. `spec-gate verify` exits non-zero when
+anything is red. With many failing browser tests, each waits for its timeout, so verify can take
+minutes. Without `--run`, verify checks the latest run of the working tree, looking past a stuck one (a
+refused adopt, for example) with a warning that names both runs; when that run started
+more than a day ago, the report and the JSON output carry a warning naming the run and its request.
+
+Only one spec-gate command at a time runs tests in a working tree: `verify`, `tests adopt` and the
+`tests submit` that checks the written tests stop with the holder's command and pid while another
+one runs there, because they share the report file and two suites at once fail tests on load.
+The lock is `locks/<hash>.json` in the store; a lock whose process has ended is taken over.
+
+### spec-to-tests in detail
+
+Run it only when asked: on 24 paired eval samples it caught no more bugs than a single test-writing
+prompt, at about 3x the cost.
 
 - **discover** reads the repository's test stacks (Go, vitest, jest, `node --test`, Playwright, .NET) and
   scores the request's risk: access words, screen and feature signals.
@@ -109,41 +160,6 @@ verify-changes:  guarded files unchanged → existing tests edited listed → ne
 - **done** snapshots the failing and passing tests of each runner's whole suite and writes `report.md`. Its
   "Below their layer" section lists each `e2e` case whose test runs outside a browser (any runner
   but Playwright): the test passes or fails without proving the flow a user clicks through.
-
-Test files run with Go, vitest, jest or `node --test`, with Playwright when `playwright.config.*`
-names a `testDir`, and with `dotnet test` when a tracked `*.csproj` references xUnit, NUnit or MSTest
-(test files are `*Tests.cs` / `*Test.cs`, run from the nearest `*.csproj` as the class named like the
-file). A test file its runner finds no tests in, because the runner's config leaves it
-out (the runner says it found no tests), is refused, as is one no stack runs. A runner that could
-not start at all, such as Playwright whose `webServer` did not come up, is reported with that cause
-as a file that did not load, never as a file to move. `verify-changes` reruns the whole suite of each runner
-the new tests use; a test that passed in the snapshot and fails now is a regression, and tests
-already red at the start do not count. A failing test that did not pass in the snapshot, such as
-one another run added since, is listed under Notes as not compared; a run snapshotted before 0.7.7
-kept only the failing tests, so there every new failure is still a suspect. jest has no per-test report here, so its suite is noted,
-not compared. Gaps name each case without a green test. A new failure counts as a regression only if it fails
-again on a rerun; one that passes is listed as flaky. One that fails both suite runs but passes when
-its file runs alone is listed as suite only (the suite's load or order broke it, not the change). Each
-regression names its failure kind (assertion, timeout, …) and the first line of its error; the
-verify line in `events.jsonl` keeps them too, so the next verify, which rewrites `verify.md`, does not
-lose why an earlier one failed. A guarded test the user agreed to change is
-re-guarded with `spec-gate tests amend` and listed in the report; a pass that rests on a drop or
-an amend says so in its Result line, with the counts. A changed helper fails verify the
-same way and is amended the same way, and amending a helper that was deleted stops guarding it. A
-drop re-guards only test files, so a helper edited for a drop needs its own amend. Every other test
-file is hashed when Ready is approved, before the writer starts (`existing-tests.json`; adopt hashes
-them when it adopts, so edits made before that are its baseline). Hashes ignore CRLF versus LF, so
-a re-checkout under `core.autocrlf` is not an edit. verify lists each one edited or
-deleted since under "Existing tests changed", without failing on it, because an old test may
-rightly change with an interface but may also have been weakened to let the change through. `spec-gate verify` exits non-zero when
-anything is red. With many failing browser tests, each waits for its timeout, so verify can take
-minutes. Without `--run`, verify checks the latest run of the working tree; when that run started
-more than a day ago, the report and the JSON output carry a warning naming the run and its request.
-
-Only one spec-gate command at a time runs tests in a working tree: `verify`, `tests adopt` and the
-`tests submit` that checks the written tests stop with the holder's command and pid while another
-one runs there, because they share the report file and two suites at once fail tests on load.
-The lock is `locks/<hash>.json` in the store; a lock whose process has ended is taken over.
 
 ### What it writes where
 
@@ -502,6 +518,11 @@ empty), and again with `broken` counted as a miss; the truth lies between the tw
 - On Windows a test command runs with console code page 65001 and `PYTHONIOENCODING=utf-8`, so
   .NET and Python output reads back as UTF-8; a test that depends on the ANSI code page sees UTF-8.
 - On Windows the evaluation harness refuses to run; use WSL.
+- verify knows a test by its reported name. `node --test` and Go leave the file or package out of
+  it, so namesakes are one test: when one of them already failed in the snapshot, a second one
+  breaking is not seen.
+- With vitest and Playwright, verify stops the suite a few failures past the snapshot's; in a run
+  stopped that way, a file that no longer loads is still listed as not compared.
 - A hang before the fix counts as a failing test.
 - Without `report`, verdicts are per test file: one wrong assertion in a file that also catches the
   bug makes the file `broken`.

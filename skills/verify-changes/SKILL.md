@@ -7,7 +7,7 @@ allowed-tools: Bash(node:*), Read
 # verify-changes
 
 Run `node "${CLAUDE_PLUGIN_ROOT}/cli/spec-gate.js" verify` from the repository root (it takes the
-latest run of this working tree; pass `--run <id>` for another). When the output has a `warning`,
+latest run of this working tree that is not stuck; pass `--run <id>` for another). When the output has a `warning`,
 the run it picked may not be the change at hand: say so first. If verify stops because another
 spec-gate command is running tests in this working tree, wait for it to end and run verify again.
 Show the user the `report`: the
