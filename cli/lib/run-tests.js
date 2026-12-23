@@ -145,6 +145,7 @@ const MISSING_SYMBOL = /Cannot find module|has no exported member|Cannot find na
 // vitest's wording is anchored: an assertion can quote it inside its expected value.
 const TIMEOUT = /Test timeout of \d+ms exceeded|\btimed out after\b|Exceeded timeout of \d+ ?ms|^Test timed out in \d+ ?ms/i
 const SYNTAX = /\bSyntaxError\b|Unexpected token|error CS1(0[0-5]\d|51[349]|525)\b/
+const MISSING_EXPORT = /does not provide an export named/
 const NETWORK = /ECONNREFUSED|ERR_CONNECTION_REFUSED|ENOTFOUND|getaddrinfo/
 
 const HOOK_FAILURE = /failed running .* hook|^Test suite failed to run/
@@ -178,7 +179,8 @@ export function failureKind(failure) {
   if (isHookFailure(failure)) return MISSING_SYMBOL.test(text) ? 'missing' : 'setup'
   if (/timeout/i.test(failure.type) || TIMEOUT.test(text)) return 'timeout'
   if (/AssertionError|ERR_ASSERTION/.test(failure.type) || /AssertionError|ERR_ASSERTION/.test(text) || /^expected/i.test(text)) return 'assertion'
-  if (SYNTAX.test(text)) return 'syntax'
+  // V8 words an export that is not there as a SyntaxError; it is still code not written yet.
+  if (SYNTAX.test(text) && !MISSING_EXPORT.test(text)) return 'syntax'
   if (NETWORK.test(text)) return 'network'
   return MISSING_SYMBOL.test(text) ? 'missing' : 'other'
 }
@@ -205,7 +207,7 @@ export const didNotLoad = (result) =>
 // Without a per-test report (jest) an empty test list says nothing about loading, so the output is
 // the only evidence: a suite that failed to run is read like a failed hook, anything else by the
 // failure blocks after the first ● heading. Headings and the pass/fail list carry test titles, not causes.
-function outputReasons(result, caseIds, source) {
+function outputReasons(result, caseIds, source, notBuilt) {
   if (result.status !== 'red') return []
   const output = result.output ?? ''
   const suite = output.search(/Test suite failed to run/)
@@ -213,17 +215,19 @@ function outputReasons(result, caseIds, source) {
   const causes = failed.split('\n').filter((line) => !/^\s*●/.test(line)).join('\n')
   const first = suite >= 0 ? { type: '', message: 'Test suite failed to run', body: output.slice(suite) } : outputFailure(causes)
   const kind = failureKind(first)
-  if (kind === 'missing') return caseIds.some((id) => mentionsId(source, id)) ? [] : [`${result.file}: no test ran (the file did not load: ${headline(first)})`]
+  if (kind === 'missing') return notBuilt || caseIds.some((id) => mentionsId(source, id)) ? [] : [`${result.file}: no test ran (the file did not load: ${headline(first)})`]
   return REFUSED_KINDS.includes(kind) ? [`${result.file}: fails on ${headline(first)} (${kind}), not on the behaviour`] : []
 }
 
-export function wrongReasons(result, caseIds, { source = '' } = {}) {
+// A file that names a case and cannot load for a missing symbol is that case's red. An adopted
+// file names no case, so its caller says the code may not be built yet (notBuilt).
+export function wrongReasons(result, caseIds, { source = '', notBuilt = false } = {}) {
   if (result.timedOut) return [`${result.file}: no test ran (timed out)`]
-  if (result.perTest === false) return outputReasons(result, caseIds, source)
+  if (result.perTest === false) return outputReasons(result, caseIds, source, notBuilt)
   const failures = Object.entries(result.failures ?? {})
   if (didNotLoad(result)) {
     const first = failures[0]?.[1] ?? (result.output ? outputFailure(result.output) : undefined)
-    const accepted = first && failureKind(first) === 'missing' && caseIds.some((id) => mentionsId(source, id))
+    const accepted = first && failureKind(first) === 'missing' && (notBuilt || caseIds.some((id) => mentionsId(source, id)))
     const reason = first ? headline(first) : 'no failure reported'
     return accepted ? [] : [`${result.file}: no test ran (the file did not load: ${reason})`]
   }

@@ -152,6 +152,10 @@ it('wrongReasons accepts a file that did not load on a missing symbol only when 
   ])
 })
 
+it('an export that is not there yet is missing code, though node words it as a SyntaxError', () => {
+  assert.equal(failureKind(failure("SyntaxError: The requested module '../src/total.js' does not provide an export named 'refund'")), 'missing')
+})
+
 it('wrongReasons refuses a broken install: a missing runner or dependency is setup, not missing code', () => {
   const output = "Error: Cannot find module '/tmp/ws/post/node_modules/vitest/vitest.mjs'\n    at Module._resolveFilename"
   const crashed = { file: 'b.test.js', status: 'red', timedOut: false, tests: [], failures: {}, output }
