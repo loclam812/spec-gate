@@ -1,7 +1,7 @@
 import { it } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { lockPath } from '../cli/lib/repo-lock.js'
 import { FIXED_TOTAL, writeFile } from './helpers.js'
@@ -27,6 +27,34 @@ it('verify fails on a test that passed before the change and fails after it', ()
   assert.equal(result.code, 1)
   assert.match(report(result), /## Regressions\n\n- test > one item at quantity one costs its price \(assertion: Expected values to be strictly equal:\)\n/)
   assert.doesNotMatch(report(result).split('## Regressions')[1].split('## Gaps')[0], /legacy check/)
+})
+
+const oldTest = (name, items, expected) =>
+  `import { test } from 'node:test'\nimport assert from 'node:assert/strict'\nimport { total } from '../src/total.js'\n\ntest('${name}', () => {\n  assert.equal(total(${items}), ${expected})\n})\n`
+const BREAKS_ONE_ITEM = 'export function total(items) {\n  return items.length ? 6 : 0\n}\n'
+
+it('verify fails on a broken old test whose file also holds a test named with a greater-than sign', () => {
+  const arrow = OLD_TEST.replace("test('one item", "test('maps a -> b', () => {})\n\ntest('one item")
+  const { repo, cli, verify } = setup({ extraTests: { 'test/old.test.js': arrow } })
+  toDone(cli, repo)
+  writeFile(repo, 'src/total.js', BREAKS_ONE_ITEM)
+  const result = verify()
+  assert.equal(result.code, 1)
+  assert.match(report(result), /## Regressions\n\n- test > one item at quantity one costs its price \(assertion: /)
+})
+
+it('verify fails on a broken old test that shares its name with a passing test in another file', () => {
+  const { repo, cli, verify } = setup({
+    extraTests: {
+      'test/a-old.test.js': oldTest('totals the cart', '[{ price: 2, qty: 1 }]', 2),
+      'test/b-old.test.js': oldTest('totals the cart', '[]', 0),
+    },
+  })
+  toDone(cli, repo)
+  writeFile(repo, 'src/total.js', BREAKS_ONE_ITEM)
+  const result = verify()
+  assert.equal(result.code, 1)
+  assert.match(report(result), /## Regressions\n\n- test > totals the cart \(assertion: /)
 })
 
 it('a failed verify keeps each regression and its error in the run log, which the next verify does not overwrite', () => {
@@ -106,6 +134,72 @@ it('verify notes a suite it could not compare instead of passing it silently', (
   const result = verify()
   assert.equal(result.code, 0)
   assert.match(report(result), /## Notes\n\n- suite not checked: node-test has no per-test suite report\n/)
+})
+
+it('verify fails when a suite with recorded results reports nothing after the change', () => {
+  const { repo, cli, verify } = setup({ extraTests: { 'test/old.test.js': OLD_TEST } })
+  toDone(cli, repo)
+  const profilePath = join(dirname(cli('next').json.report), 'profile.json')
+  const profile = JSON.parse(readFileSync(profilePath, 'utf8'))
+  writeFileSync(profilePath, JSON.stringify({ ...profile, stacks: profile.stacks.map((stack) => ({ ...stack, suite_command: 'node -e "process.exit(1)"' })) }))
+  writeFile(repo, 'src/total.js', FIXED_TOTAL)
+  const result = verify()
+  assert.equal(result.code, 1)
+  assert.match(report(result), /## Regressions\n\n- node-test in \.: the suite timed out or reported no test, so it could not be compared with its recorded results\n/)
+})
+
+const RATE_TEST = "import { test } from 'node:test'\nimport assert from 'node:assert/strict'\nimport { rate } from '../src/tax.js'\n\ntest('the rate is two', () => {\n  assert.equal(rate, 2)\n})\n"
+
+it('verify fails when an old test file stops loading, since its tests passed when recorded and no longer run', () => {
+  const { repo, cli, verify } = setup({ extraTests: { 'src/tax.js': 'export const rate = 2\n', 'test/old.test.js': RATE_TEST } })
+  toDone(cli, repo)
+  writeFile(repo, 'src/total.js', FIXED_TOTAL)
+  writeFile(repo, 'src/tax.js', 'export const percent = 2\n')
+  const result = verify()
+  assert.equal(result.code, 1)
+  // node --test names a file that did not load by its path, with \ on Windows.
+  assert.match(report(result), /## Regressions\n\n- test > test[\\/]old\.test\.js \(/)
+  assert.match(report(result), /- not run: 1 test that passed when the suite was recorded did not run now: test > the rate is two\n/)
+})
+
+it('a recorded test that no longer runs is noted, not failed, when nothing new fails', () => {
+  const { repo, cli, verify } = setup({ extraTests: { 'src/tax.js': 'export const rate = 2\n', 'test/old.test.js': RATE_TEST } })
+  toDone(cli, repo)
+  writeFile(repo, 'src/total.js', FIXED_TOTAL)
+  rmSync(join(repo, 'test/old.test.js'))
+  const result = verify()
+  assert.equal(result.code, 0)
+  assert.match(report(result), /- not run: 1 test that passed when the suite was recorded did not run now: test > the rate is two\n/)
+})
+
+it('verify without --run skips a later stuck run and checks the last finished one', () => {
+  const { repo, cli, verify } = setup()
+  toDone(cli, repo)
+  const finished = basename(dirname(cli('next').json.report))
+  writeFile(repo, 'src/total.js', FIXED_TOTAL)
+  assert.equal(cli('adopt', '--file', 'test/total.test.js', '--request', REQUEST).json.step, 'stuck')
+  const result = verify()
+  assert.equal(result.code, 0)
+  assert.equal(basename(dirname(result.json.report)), finished)
+  assert.match(result.json.warning, new RegExp(`^verify looked past run \\S+, which is stuck, and checked run ${finished}, the last finished one of this working tree\\. If that is not the change being checked, pass --run <id>\\.$`))
+  assert.equal(verify('--run', finished).json.warning, undefined)
+})
+
+it('verify still refuses while the latest run of the tree is under way', () => {
+  const { repo, cli, verify } = setup()
+  toDone(cli, repo)
+  cli('start', '--request', REQUEST)
+  assert.throws(() => verify(), /verify: run \S+ is at step discover; finish spec-gate tests first/)
+})
+
+it('a stray entry in the runs folder does not break picking the latest run', () => {
+  const { repo, cli, verify } = setup()
+  toDone(cli, repo)
+  const runs = dirname(dirname(cli('next').json.report))
+  writeFileSync(join(runs, '.DS_Store'), '')
+  mkdirSync(join(runs, 'zz-half-written'))
+  writeFile(repo, 'src/total.js', FIXED_TOTAL)
+  assert.equal(verify().code, 0)
 })
 
 it('an approved change to a guarded test is amended with a reason, and verify then accepts it', () => {

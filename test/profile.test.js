@@ -43,6 +43,15 @@ it('a package whose test script runs node --test gets the node-test stack', () =
   assert.equal(stackFor(profile, 'test/refund.test.js').report, 'junit')
 })
 
+it('a committed node_modules package does not add its own test runner as a stack', () => {
+  const { repo } = makeFixtureRepo()
+  writeFile(repo, '.gitignore', '')
+  writeFile(repo, 'package.json', JSON.stringify({ type: 'module', scripts: { test: 'node --test' } }))
+  writeFile(repo, 'node_modules/yaml/package.json', JSON.stringify({ devDependencies: { jest: '30.0.0' } }))
+  commitAll(repo, 'vendored dependency')
+  assert.deepEqual(discoverProfile(repo).stacks.map((stack) => stack.name), ['node-test'])
+})
+
 it('a repository with nothing recognisable has no stacks, setup, UI layer or skills', () => {
   const { repo } = makeFixtureRepo()
   assert.deepEqual(discoverProfile(repo), {

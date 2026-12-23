@@ -20,28 +20,47 @@ function attribute(attrs, name) {
   return match ? decode(match[1]) : null
 }
 
+// A quoted attribute value may hold a raw `>`: node --test does not escape it.
+const ATTRS = String.raw`((?:"[^"]*"|[^>"])*?)`
+const TESTCASE = new RegExp(String.raw`<testcase\b${ATTRS}(?:\/>|>([\s\S]*?)<\/testcase>)`, 'g')
+const FAILURE = new RegExp(String.raw`<(failure|error)\b${ATTRS}(?:\/>|>([\s\S]*?)<\/\1>)`)
+
 function junitCases(xml) {
-  return [...xml.matchAll(/<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/g)].map(([, attrs, body = '']) => {
+  return [...xml.matchAll(TESTCASE)].map(([, attrs, body = '']) => {
     const name = attribute(attrs, 'name')
     const classname = attribute(attrs, 'classname')
-    return { name: classname ? `${classname} > ${name}` : name, body, file: attribute(attrs, 'file') ?? classname }
+    const status = /<(failure|error)\b/.test(body) ? 'fail' : /<skipped\b/.test(body) ? 'skip' : 'pass'
+    return { name: classname ? `${classname} > ${name}` : name, body, status, file: attribute(attrs, 'file') ?? classname }
   })
 }
 
 // node --test names a case's file in its own attribute; vitest's classname is the file.
+// A name reported from two files maps to the one where it failed, which is the one to rerun alone.
 export function junitFiles(xml) {
-  return new Map(junitCases(xml).map(({ name, file }) => [name, file]))
+  const cases = junitCases(xml)
+  return new Map([...cases, ...cases.filter(({ status }) => status === 'fail')].map(({ name, file }) => [name, file]))
 }
 
 export function junitFailures(xml) {
   return new Map(
     junitCases(xml).flatMap(({ name, body }) => {
-      const failed = body.match(/<(failure|error)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1>)/)
+      const failed = body.match(FAILURE)
       if (!failed) return []
       const [, , attrs, text = ''] = failed
       return [[name, { type: attribute(attrs, 'type') ?? '', message: attribute(attrs, 'message') ?? '', body: decode(text).trim() }]]
     }),
   )
+}
+
+const RANK = { skip: 0, pass: 1, fail: 2 }
+
+// Reporters name a test without its file, package or data row, so one name can come back twice.
+// A failure must not hide behind a passing namesake; a pass beats a skip so the name stays in the
+// suite baseline, where a later failure of it counts.
+function worstByName(pairs) {
+  const worst = new Map()
+  for (const [name, status] of pairs) if (!worst.has(name) || RANK[status] > RANK[worst.get(name)]) worst.set(name, status)
+  return worst
 }
 
 function parseGoJson(output) {
@@ -55,16 +74,7 @@ function parseGoJson(output) {
   const finals = events.filter(
     (event) => typeof event.Test === 'string' && ['pass', 'fail', 'skip'].includes(event.Action),
   )
-  return new Map(finals.map((event) => [event.Test, event.Action]))
-}
-
-function parseJunit(xml) {
-  return new Map(
-    junitCases(xml).map(({ name, body }) => {
-      const status = /<(failure|error)\b/.test(body) ? 'fail' : /<skipped\b/.test(body) ? 'skip' : 'pass'
-      return [name, status]
-    }),
-  )
+  return worstByName(finals.map((event) => [event.Test, event.Action]))
 }
 
 const TRX_STATUS = { Passed: 'pass', Failed: 'fail', Error: 'fail', Timeout: 'fail', Aborted: 'fail' }
@@ -129,7 +139,7 @@ export function hasCases(format, xml) {
 // parent fails on both trees can still hold the subtest that catches the bug.
 export function parseReport(format, { output, xml }) {
   if (format === 'go-json') return parseGoJson(output)
-  if (format === 'junit') return parseJunit(xml)
-  if (format === 'trx') return new Map(trxResults(xml).map(({ name, status }) => [name, status]))
+  if (format === 'junit') return worstByName(junitCases(xml).map(({ name, status }) => [name, status]))
+  if (format === 'trx') return worstByName(trxResults(xml).map(({ name, status }) => [name, status]))
   throw new Error(`unknown report format "${format}"`)
 }

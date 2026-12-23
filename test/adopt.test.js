@@ -41,6 +41,20 @@ it('adopt refuses a test that passes on the current code, since it does not repr
   ])
 })
 
+const NOT_BUILT = "import { test } from 'node:test'\nimport assert from 'node:assert/strict'\nimport { refund } from '../src/refund.js'\n\ntest('a refund returns the amount paid', () => {\n  assert.equal(refund(5), 5)\n})\n"
+
+it('adopt accepts a test written before the code, whose module or export does not exist yet', () => {
+  const { repo, cli, verify } = setup()
+  writeFile(repo, 'test/refund.test.js', NOT_BUILT)
+  writeFile(repo, 'test/export.test.js', NOT_BUILT.replace('../src/refund.js', '../src/total.js'))
+  const adopted = cli('adopt', '--file', 'test/refund.test.js', '--file', 'test/export.test.js', '--request', 'A refund returns the amount paid.')
+  assert.equal(adopted.json.step, 'done', (adopted.json.errors ?? []).join('\n'))
+  assert.match(readFileSync(adopted.json.report, 'utf8'), /test\/refund\.test\.js: red \(missing\)\n- test\/export\.test\.js: red \(missing\)/)
+  writeFile(repo, 'src/refund.js', 'export const refund = (paid) => paid\n')
+  writeFile(repo, 'src/total.js', `${FIXED_TOTAL}export { refund } from './refund.js'\n`)
+  assert.equal(verify().code, 0)
+})
+
 it('adopt refuses a test that fails for the wrong reason, and a file that does not exist', () => {
   const { repo, cli } = setup()
   writeFile(repo, 'test/broken.test.js', "import { test } from 'node:test'\ntest('x', () => {\n")

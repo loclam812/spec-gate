@@ -561,7 +561,7 @@ function redLabel(result) {
   return first ? `red (${failureKind(first)})` : result.status
 }
 
-// Tests another skill wrote (a bug reproduction) get the same guard as spec-to-tests' own: each
+// Tests another skill wrote (a bug reproduction, or tests for code not built yet) get the same guard as spec-to-tests' own: each
 // must fail now, for the right reason, and verify then checks them and the suites after the fix.
 export function adoptTests(run, files) {
   const fail = (errors) => {
@@ -576,7 +576,7 @@ export function adoptTests(run, files) {
   const results = runAll(run, checked.files)
   const empty = results.filter((result) => result.status === 'no-tests').map((result) => `adopt: the runner found no tests in ${result.file}`)
   const green = results.filter((result) => result.status === 'green').map((result) => `adopt: ${result.file} passes on the current code, so it does not reproduce the problem`)
-  const wrong = results.flatMap((result) => wrongReasons(result, [], { source: readText(join(run.repo, result.file)) })).map((line) => `adopt: ${line}`)
+  const wrong = results.flatMap((result) => wrongReasons(result, [], { notBuilt: true })).map((line) => `adopt: ${line}`)
   const errors = [...empty, ...green, ...(green.length > 0 ? [ADOPT_AFTER_FIX] : []), ...wrong]
   if (errors.length > 0) return fail(errors)
   guardFiles(run, checked.files, [], { adopted: true })

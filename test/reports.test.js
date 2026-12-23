@@ -59,6 +59,54 @@ it('junitFailures reads a failure body wrapped in CDATA as plain text', () => {
   assert.equal(junitFailures(xml).get('a.spec.ts > C1: x').body, 'Error: expect(locator).toHaveText("<b> & c") failed')
 })
 
+it('junit reads a raw greater-than sign inside a quoted attribute, as node --test writes it', () => {
+  const xml = [
+    '<testsuites>',
+    '<testcase name="plain one" classname="test" file="/r/t.test.js"/>',
+    '<testcase name="maps a -> b" classname="test" file="/r/t.test.js"/>',
+    '<testcase name="total >= limit" classname="test" file="/r/t.test.js" failure="want total > limit">',
+    '<failure type="testCodeFailure" message="want total > limit">stack</failure>',
+    '</testcase>',
+    '</testsuites>',
+  ].join('\n')
+  assert.deepEqual([...parseReport('junit', { output: '', xml })], [
+    ['test > plain one', 'pass'],
+    ['test > maps a -> b', 'pass'],
+    ['test > total >= limit', 'fail'],
+  ])
+  assert.deepEqual(reportFailures('junit', xml), { 'test > total >= limit': { type: 'testCodeFailure', message: 'want total > limit', body: 'stack' } })
+})
+
+it('a name reported twice keeps its worst status, a failure over a pass and a pass over a skip, in first-seen order', () => {
+  const junit = [
+    '<testcase name="parses" classname="test"><failure message="x"/></testcase>',
+    '<testcase name="parses" classname="test"/>',
+    '<testcase name="loads" classname="test"/>',
+    '<testcase name="loads" classname="test"><skipped/></testcase>',
+  ].join('')
+  assert.deepEqual([...parseReport('junit', { output: '', xml: junit })], [
+    ['test > parses', 'fail'],
+    ['test > loads', 'pass'],
+  ])
+  const goJson = ['{"Action":"fail","Test":"TestParse","Package":"x/a"}', '{"Action":"pass","Test":"TestParse","Package":"x/b"}'].join('\n')
+  assert.deepEqual([...parseReport('go-json', { output: goJson, xml: '' })], [['TestParse', 'fail']])
+  const trxRows = [
+    '<TestRun><Results>',
+    '<UnitTestResult testId="1" testName="Row" outcome="Failed"/>',
+    '<UnitTestResult testId="1" testName="Row" outcome="Passed"/>',
+    '</Results><TestDefinitions><UnitTest id="1"><TestMethod className="N.DataTests" name="Row"/></UnitTest></TestDefinitions></TestRun>',
+  ].join('')
+  assert.deepEqual([...parseReport('trx', { xml: trxRows })], [['DataTests > Row', 'fail']])
+})
+
+it('the file of a junit name reported twice is the one where it failed', () => {
+  const xml = [
+    '<testcase name="parses" classname="test" file="/r/a.test.js"><failure message="x"/></testcase>',
+    '<testcase name="parses" classname="test" file="/r/b.test.js"/>',
+  ].join('')
+  assert.equal(reportFiles('junit', xml).get('test > parses'), '/r/a.test.js')
+})
+
 const trx = (framework) => readFileSync(new URL(`fixtures/trx/${framework}.trx`, import.meta.url), 'utf8')
 const FRAMEWORKS = ['xunit', 'nunit', 'mstest']
 
