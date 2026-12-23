@@ -26,13 +26,13 @@ export function createRun(slug, env, { request, repo, signals }) {
 }
 
 // Every clone and worktree of a repository shares one store, so "latest" means the latest run
-// started from this working tree.
-export function latestRunId(slug, env, repo) {
+// started from this working tree. A stuck run cannot move again, so a caller may look past it.
+export function latestRunId(slug, env, repo, { pastStuck = false } = {}) {
   const dir = runsDir(slug, env)
   const ids = existsSync(dir) ? readdirSync(dir).sort() : []
-  const mine = ids.filter((id) => readJson(join(dir, id, 'state.json')).repo === repo)
+  const mine = ids.map((id) => ({ id, state: readState(join(dir, id)) })).filter(({ state }) => state?.repo === repo)
   if (mine.length === 0) throw new Error('no run yet in this working tree; start one with: spec-gate tests start --request "<request>"')
-  return mine[mine.length - 1]
+  return ((pastStuck && mine.findLast(({ state }) => state.step !== 'stuck')) || mine.at(-1)).id
 }
 
 export const loadState = (dir) => readJson(join(dir, 'state.json'))

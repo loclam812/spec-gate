@@ -34,10 +34,10 @@ const USAGE = 'usage: spec-gate tests <start|next|submit|qc|status|drop|amend|ad
 
 const print = (out, value) => out.write(`${JSON.stringify(value, null, 2)}\n`)
 
-function openRun(values, env) {
+function openRun(values, env, picking) {
   const repo = resolve(values.repo)
   const slug = repoSlug(repo)
-  const dir = join(runsDir(slug, env), values.run ?? latestRunId(slug, env, repo))
+  const dir = join(runsDir(slug, env), values.run ?? latestRunId(slug, env, repo, picking))
   return { dir, repo, env, state: loadState(dir) }
 }
 
@@ -127,11 +127,17 @@ function stalePick(run) {
   return `verify picked run ${run.state.id}, the latest of this working tree, which started ${days} day${days === 1 ? '' : 's'} ago for "${request}". If that is not the change being checked, pass --run <id>.`
 }
 
+// Looking past a stuck run can land on the run of an earlier change, so the pick is named.
+function skippedStuck(run, env) {
+  const newest = latestRunId(repoSlug(run.repo), env, run.repo)
+  return newest === run.state.id ? null : `verify looked past run ${newest}, which is stuck, and checked run ${run.state.id}, the last finished one of this working tree. If that is not the change being checked, pass --run <id>.`
+}
+
 export function runVerify(argv, { env = process.env, out = process.stdout } = {}) {
   const { values } = parseArgs({ args: argv, options: OPTIONS })
-  const run = openRun(values, env)
+  const run = openRun(values, env, { pastStuck: true })
   if (run.state.step !== 'done') throw new Error(`verify: run ${run.state.id} is at step ${run.state.step}; finish spec-gate tests first`)
-  const warning = values.run ? null : stalePick(run)
+  const warning = values.run ? null : [skippedStuck(run, env), stalePick(run)].filter(Boolean).join(' ') || null
   const { ok } = withRepoLock(run.repo, 'verify', env, () => verifyRun(run, { warning }))
   print(out, { ok, report: join(run.dir, 'verify.md'), ...(warning ? { warning } : {}) })
   return ok ? 0 : 1

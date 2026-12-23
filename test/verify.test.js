@@ -136,6 +136,48 @@ it('verify notes a suite it could not compare instead of passing it silently', (
   assert.match(report(result), /## Notes\n\n- suite not checked: node-test has no per-test suite report\n/)
 })
 
+it('verify fails when a suite with recorded results reports nothing after the change', () => {
+  const { repo, cli, verify } = setup({ extraTests: { 'test/old.test.js': OLD_TEST } })
+  toDone(cli, repo)
+  const profilePath = join(dirname(cli('next').json.report), 'profile.json')
+  const profile = JSON.parse(readFileSync(profilePath, 'utf8'))
+  writeFileSync(profilePath, JSON.stringify({ ...profile, stacks: profile.stacks.map((stack) => ({ ...stack, suite_command: 'node -e "process.exit(1)"' })) }))
+  writeFile(repo, 'src/total.js', FIXED_TOTAL)
+  const result = verify()
+  assert.equal(result.code, 1)
+  assert.match(report(result), /## Regressions\n\n- node-test in \.: the suite timed out or reported no test, so it could not be compared with its recorded results\n/)
+})
+
+it('verify without --run skips a later stuck run and checks the last finished one', () => {
+  const { repo, cli, verify } = setup()
+  toDone(cli, repo)
+  const finished = basename(dirname(cli('next').json.report))
+  writeFile(repo, 'src/total.js', FIXED_TOTAL)
+  assert.equal(cli('adopt', '--file', 'test/total.test.js', '--request', REQUEST).json.step, 'stuck')
+  const result = verify()
+  assert.equal(result.code, 0)
+  assert.equal(basename(dirname(result.json.report)), finished)
+  assert.match(result.json.warning, new RegExp(`^verify looked past run \\S+, which is stuck, and checked run ${finished}, the last finished one of this working tree\\. If that is not the change being checked, pass --run <id>\\.$`))
+  assert.equal(verify('--run', finished).json.warning, undefined)
+})
+
+it('verify still refuses while the latest run of the tree is under way', () => {
+  const { repo, cli, verify } = setup()
+  toDone(cli, repo)
+  cli('start', '--request', REQUEST)
+  assert.throws(() => verify(), /verify: run \S+ is at step discover; finish spec-gate tests first/)
+})
+
+it('a stray entry in the runs folder does not break picking the latest run', () => {
+  const { repo, cli, verify } = setup()
+  toDone(cli, repo)
+  const runs = dirname(dirname(cli('next').json.report))
+  writeFileSync(join(runs, '.DS_Store'), '')
+  mkdirSync(join(runs, 'zz-half-written'))
+  writeFile(repo, 'src/total.js', FIXED_TOTAL)
+  assert.equal(verify().code, 0)
+})
+
 it('an approved change to a guarded test is amended with a reason, and verify then accepts it', () => {
   const { repo, cli, verify } = setup()
   toDone(cli, repo)

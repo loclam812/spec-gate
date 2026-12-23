@@ -32,7 +32,9 @@ function suiteRegressions(run, profile, files) {
     // A handful of new failures proves a regression; running every broken browser test to its
     // timeout only makes the user wait.
     const now = runSuite(run.repo, target, undefined, { maxFailures: Array.isArray(before?.failing) ? before.failing.length + NEW_FAILURES_TO_STOP : null })
-    if (!Array.isArray(before?.failing) || now.failing === null) return { note: `suite not checked: ${target.key}` }
+    if (!Array.isArray(before?.failing)) return { note: `suite not checked: ${target.key}` }
+    // Results were recorded for this suite, so one that no longer reports is a change for the worse, not a gap in the check.
+    if (now.failing === null) return { broken: [{ test: `${target.key}: the suite timed out or reported no test, so it could not be compared with its recorded results` }] }
     const newFailures = now.failing.filter((name) => !before.failing.includes(name))
     // A test that did not pass when the suite was recorded, such as one another run added since,
     // cannot have been broken by this change.
