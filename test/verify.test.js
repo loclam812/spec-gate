@@ -1,7 +1,7 @@
 import { it } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { lockPath } from '../cli/lib/repo-lock.js'
 import { FIXED_TOTAL, writeFile } from './helpers.js'
@@ -146,6 +146,29 @@ it('verify fails when a suite with recorded results reports nothing after the ch
   const result = verify()
   assert.equal(result.code, 1)
   assert.match(report(result), /## Regressions\n\n- node-test in \.: the suite timed out or reported no test, so it could not be compared with its recorded results\n/)
+})
+
+const RATE_TEST = "import { test } from 'node:test'\nimport assert from 'node:assert/strict'\nimport { rate } from '../src/tax.js'\n\ntest('the rate is two', () => {\n  assert.equal(rate, 2)\n})\n"
+
+it('verify fails when an old test file stops loading, since its tests passed when recorded and no longer run', () => {
+  const { repo, cli, verify } = setup({ extraTests: { 'src/tax.js': 'export const rate = 2\n', 'test/old.test.js': RATE_TEST } })
+  toDone(cli, repo)
+  writeFile(repo, 'src/total.js', FIXED_TOTAL)
+  writeFile(repo, 'src/tax.js', 'export const percent = 2\n')
+  const result = verify()
+  assert.equal(result.code, 1)
+  assert.match(report(result), /## Regressions\n\n- test > test\/old\.test\.js \(/)
+  assert.match(report(result), /- not run: 1 test that passed when the suite was recorded did not run now: test > the rate is two\n/)
+})
+
+it('a recorded test that no longer runs is noted, not failed, when nothing new fails', () => {
+  const { repo, cli, verify } = setup({ extraTests: { 'src/tax.js': 'export const rate = 2\n', 'test/old.test.js': RATE_TEST } })
+  toDone(cli, repo)
+  writeFile(repo, 'src/total.js', FIXED_TOTAL)
+  rmSync(join(repo, 'test/old.test.js'))
+  const result = verify()
+  assert.equal(result.code, 0)
+  assert.match(report(result), /- not run: 1 test that passed when the suite was recorded did not run now: test > the rate is two\n/)
 })
 
 it('verify without --run skips a later stuck run and checks the last finished one', () => {

@@ -11,6 +11,7 @@ const at = (run, name) => join(run.dir, name)
 const NEW_FAILURES_TO_STOP = 5
 const bullets = (items) => (items.length > 0 ? items.join('\n') : 'None.')
 const ERROR_CHARS = 200
+const ABSENT_SHOWN = 5
 
 function passesAlone(run, profile, files) {
   const results = new Map()
@@ -36,9 +37,13 @@ function suiteRegressions(run, profile, files) {
     // Results were recorded for this suite, so one that no longer reports is a change for the worse, not a gap in the check.
     if (now.failing === null) return { broken: [{ test: `${target.key}: the suite timed out or reported no test, so it could not be compared with its recorded results` }] }
     const newFailures = now.failing.filter((name) => !before.failing.includes(name))
+    // A run stopped early reports only part of the suite, so a missing name says nothing there.
+    const reported = new Set(now.reported)
+    const absent = before.passing && !now.stopped ? before.passing.filter((name) => !reported.has(name)) : []
     // A test that did not pass when the suite was recorded, such as one another run added since,
-    // cannot have been broken by this change.
-    const unrecorded = before.passing ? newFailures.filter((name) => !before.passing.includes(name)) : []
+    // cannot have been broken by this change. That holds only while every recorded test still runs:
+    // a file that no longer loads reports one new failure in place of its tests.
+    const unrecorded = before.passing && absent.length === 0 ? newFailures.filter((name) => !before.passing.includes(name)) : []
     const suspects = newFailures.filter((name) => !unrecorded.includes(name))
     // A new failure counts only if it fails again: a test that passes on a rerun is flaky.
     const rerun = suspects.length > 0 ? runSuite(run.repo, target) : { failing: [], files: {} }
@@ -52,9 +57,10 @@ function suiteRegressions(run, profile, files) {
       ...suiteOnly.map((name) => `suite only: ${name} failed twice in the full suite and passed when its file ran alone`),
     ]
     const stopped = now.stopped ? [`${target.key} stopped after ${now.failing.length} failures; more tests may be broken`] : []
+    const notRun = absent.length > 0 ? [`not run: ${absent.length} test${absent.length === 1 ? '' : 's'} that passed when the suite was recorded did not run now: ${absent.slice(0, ABSENT_SHOWN).join(', ')}${absent.length > ABSENT_SHOWN ? ', …' : ''}`] : []
     const notCompared = unrecorded.map((name) => `not compared: ${name} fails now but did not pass when the suite was recorded`)
     const failure = (name) => rerun.failures?.[name] ?? now.failures?.[name]
-    return { broken: broken.map((name) => regression(name, failure(name))), notes: [...notCompared, ...flaky, ...stopped] }
+    return { broken: broken.map((name) => regression(name, failure(name))), notes: [...notRun, ...notCompared, ...flaky, ...stopped] }
   })
   const comparable = new Set(suiteTargets(profile, run.repo, files).map((target) => target.stack.name))
   const unreported = [...new Set(files.map((file) => stackFor(profile, file)?.name).filter((name) => name && !comparable.has(name)))]

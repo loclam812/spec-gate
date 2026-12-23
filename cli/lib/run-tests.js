@@ -105,7 +105,7 @@ export function runSuite(repo, { stack, root }, timeoutS = 1800, { maxFailures =
   const named = (status) => (run.timedOut || tests.length === 0 ? null : tests.filter((test) => test.status === status).map((test) => test.name))
   const failing = named('fail')
   const stopped = maxFailures !== null && command !== stack.suite_command && failing !== null && failing.length >= maxFailures
-  return { failing, passing: named('pass'), files: failingFiles(repo, root, stack, xml, failing ?? []), failures: reportFailures(stack.report, xml), stopped, output: run.output.slice(-4000) }
+  return { failing, passing: named('pass'), reported: tests.map((test) => test.name), files: failingFiles(repo, root, stack, xml, failing ?? []), failures: reportFailures(stack.report, xml), stopped, output: run.output.slice(-4000) }
 }
 
 function failingFiles(repo, root, stack, xml, failing) {
