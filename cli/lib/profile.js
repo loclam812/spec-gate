@@ -63,7 +63,8 @@ function trackedPackages(repo) {
   const listed = tryGit(repo, ['ls-files', '--', 'package.json', '*/package.json']) ?? ''
   return listed
     .split('\n')
-    .filter(Boolean)
+    // A committed dependency's own devDependencies are not this repository's test runners.
+    .filter((path) => path && !path.split('/').includes('node_modules'))
     .map((path) => readPackage(repo, path))
 }
 
