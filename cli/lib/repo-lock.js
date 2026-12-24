@@ -18,8 +18,9 @@ function readHolder(path) {
   }
 }
 
-// shortcut: only the spec-gate process is checked; after a kill -9 its test runner, in its own
-// process group, can outlive it and overlap the next run; record that group here if this recurs.
+// shortcut: only the spec-gate process is checked; on Windows a test runner can outlive a killed
+// spec-gate and overlap the next run (on macOS and Linux it ends with it, see runPosix); record
+// the runner here if this recurs.
 function alive(pid) {
   if (!Number.isInteger(pid) || pid === process.pid) return false
   try {
