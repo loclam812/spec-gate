@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, readFileSync } from 'node:fs'
+import { chmodSync, existsSync, readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { driveSpecToTests } from '../cli/lib/drive.js'
@@ -13,7 +13,7 @@ const FIXTURES = fileURLToPath(new URL('./fixtures/drive', import.meta.url))
 
 // The stub plays every agent: it reads the prompt path from its -p argument and writes that
 // step's output next to the run, as the real agents would.
-function stubEnv({ first = 'cases.yaml', then = 'cases.yaml', sleep = 0, failOn = '', answerOnce = false, splitOnce = false, qcReads = '', qcGlob = '', qcGrep = '' }) {
+function stubEnv({ first = 'cases.yaml', then = 'cases.yaml', sleep = 0, failOn = '', answerOnce = false, splitOnce = false }) {
   const bin = tempDir('sg-bin-')
   const log = join(bin, 'calls.log')
   writeFile(bin, 'claude', `#!/bin/sh
@@ -35,12 +35,9 @@ case "$path" in
 esac
 case "$path" in
   */prompts/qc.md)
+    [ -n "$POST" ] && { ls "$POST" >/dev/null 2>&1 && echo 'fixed tree readable' >> "${log}" || echo 'fixed tree hidden' >> "${log}"; }
     if [ "${splitOnce}" = "true" ] && [ ! -f "${bin}/split" ]; then cp "$FIXTURES/cases-split.yaml" "$run/cases.yaml"; touch "${bin}/split"
-    elif [ -f "$run/decisions.md" ]; then cp "$FIXTURES/${then}" "$run/cases.yaml"; else cp "$FIXTURES/${first}" "$run/cases.yaml"; fi
-    [ -n "${qcReads}" ] && printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Read","input":{"file_path":"%s/${qcReads}"}}]}}\\n' "$PWD"
-    [ "${qcGrep}" = "dir" ] && printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Grep","input":{"pattern":"refund","path":"%s/src"}}]}}\\n' "$PWD"
-    [ "${qcGrep}" = "bare" ] && printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Grep","input":{"pattern":"refund"}}]}}\\n'
-    [ -n "${qcGlob}" ] && printf '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Glob","input":{"pattern":"${qcGlob}"}}]}}\\n' ;;
+    elif [ -f "$run/decisions.md" ]; then cp "$FIXTURES/${then}" "$run/cases.yaml"; else cp "$FIXTURES/${first}" "$run/cases.yaml"; fi ;;
   */prompts/write-tests.md) cat .claude/testing.md >> "${log}" 2>/dev/null; mkdir -p test && cp "$FIXTURES/c1.test.js" test/c1.test.js && printf 'files: [test/c1.test.js]\\n' > "$run/tests.yaml" ;;
 esac
 echo '{"type":"result","total_cost_usd":0.25}'
@@ -152,47 +149,40 @@ it('a driven run has a deadline across all its agents', () => {
   assert.ok(Date.now() - started < 2600, `took ${Date.now() - started} ms`)
 })
 
-it('the QC reading an application source file is recorded in qc-reads.json', () => {
+it('the driven QC is the blind one the skill runs: outside the tree, reading its run folder only', () => {
   const { sample, sides, candidate } = setup()
   const outDir = tempDir()
-  const { env } = stubEnv({ qcReads: 'src/total.js' })
-  driveSpecToTests(candidate, sample, sides.pre, outDir, { env, hide: [sides.post], watch: [sides.post] })
-  assert.deepEqual(JSON.parse(readFileSync(join(outDir, 'qc-reads.json'), 'utf8')), { reads: ['src/total.js'] })
+  const { env, log } = stubEnv({})
+  driveSpecToTests(candidate, sample, sides.pre, outDir, { env: { ...env, POST: sides.post }, hide: [sides.post], watch: [sides.post] })
+  const calls = readFileSync(log, 'utf8').split('\n')
+  const qc = calls.find((call) => call.includes('/prompts/qc.md'))
+  const writer = calls.find((call) => call.includes('/prompts/write-tests.md'))
+  const tree = realpathSync(sides.pre)
+  assert.doesNotMatch(qc, new RegExp(`^cwd=${tree}`))
+  const [, allowed] = qc.match(/--add-dir (\S+) --allowedTools Read\(\/\1\/\*\*\),Edit\(\/\1\/cases\.yaml\) --disallowedTools Bash,Grep,Glob/) ?? []
+  assert.match(allowed ?? '', /\/projects\/[^/]+\/runs\/[^/]+$/)
+  assert.equal(allowed.startsWith(tree), false)
+  assert.match(qc, new RegExp(`Read ${allowed}/prompts/qc\\.md `), 'the prompt names the folder by the path the QC may read')
+  assert.deepEqual(calls.filter((call) => call.startsWith('fixed tree')), ['fixed tree hidden'])
+  assert.match(writer, new RegExp(`^cwd=${tree} `))
+  assert.equal(existsSync(join(outDir, 'qc-reads.json')), false)
+  const agents = JSON.parse(readFileSync(join(outDir, 'cost.json'), 'utf8')).agents
+  assert.equal(readFileSync(join(outDir, 'transcript.jsonl'), 'utf8').split('"subtype":"init"').length - 1, agents.length)
 })
 
-it('a QC read of a test file is not counted as a source read', () => {
+it('a blind QC that fails ends the driven run with its error, and its cost is kept', () => {
   const { sample, sides, candidate } = setup()
   const outDir = tempDir()
-  const { env } = stubEnv({ qcReads: 'test/old.test.js' })
-  driveSpecToTests(candidate, sample, sides.pre, outDir, { env, hide: [sides.post], watch: [sides.post] })
-  assert.deepEqual(JSON.parse(readFileSync(join(outDir, 'qc-reads.json'), 'utf8')), { reads: [] })
+  const { env } = stubEnv({ failOn: 'qc.md' })
+  assert.throws(() => driveSpecToTests(candidate, sample, sides.pre, outDir, { env, hide: [sides.post], watch: [sides.post] }), /claude exited 1: usage limit reached/)
+  assert.deepEqual(JSON.parse(readFileSync(join(outDir, 'cost.json'), 'utf8')).agents.map((agent) => agent.step), ['qc'])
 })
 
-it('a QC Grep of a directory, or with no path, is recorded as a read of that directory', () => {
-  const run = (qcGrep) => {
-    const { sample, sides, candidate } = setup()
-    const outDir = tempDir()
-    driveSpecToTests(candidate, sample, sides.pre, outDir, { env: stubEnv({ qcGrep }).env, hide: [sides.post], watch: [sides.post] })
-    return JSON.parse(readFileSync(join(outDir, 'qc-reads.json'), 'utf8'))
-  }
-  assert.deepEqual(run('dir'), { reads: ['src'] })
-  assert.deepEqual(run('bare'), { reads: ['.'] })
-})
-
-it('a QC Glob pattern is not a read of a file', () => {
-  const { sample, sides, candidate } = setup()
-  const outDir = tempDir()
-  const { env } = stubEnv({ qcGlob: 'src/**/*.js' })
-  driveSpecToTests(candidate, sample, sides.pre, outDir, { env, hide: [sides.post], watch: [sides.post] })
-  assert.deepEqual(JSON.parse(readFileSync(join(outDir, 'qc-reads.json'), 'utf8')), { reads: [] })
-})
-
-it('a QC read of a locale file is not counted, the packet hands those over', () => {
-  const { sample, sides, candidate } = setup()
-  const outDir = tempDir()
-  const { env } = stubEnv({ qcReads: 'src/locales/en.js' })
-  driveSpecToTests(candidate, sample, sides.pre, outDir, { env, hide: [sides.post], watch: [sides.post] })
-  assert.deepEqual(JSON.parse(readFileSync(join(outDir, 'qc-reads.json'), 'utf8')), { reads: [] })
+it('a blind QC gets the time the driven run has left, not its own default', () => {
+  const { sample, sides } = setup()
+  const { env } = stubEnv({ sleep: 5 })
+  const candidate = { name: 'spec-to-tests', allowed_tools: ['Read', 'Write'], timeout_s: 2 }
+  assert.throws(() => driveSpecToTests(candidate, sample, sides.pre, tempDir(), { env, hide: [sides.post], watch: [sides.post] }), /the QC timed out after [12] s/)
 })
 
 it('a knowledge file the pre-fix tree tracks is restored after the run', () => {
