@@ -1,7 +1,7 @@
 import { it } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { hasCases, junitFailures, parseReport, reportFailures, reportFiles, trxFailures, trxFiles } from '../cli/lib/reports.js'
+import { goPackageFailures, hasCases, junitFailures, parseReport, reportFailures, reportFiles, trxFailures, trxFiles } from '../cli/lib/reports.js'
 
 it('go-json keeps the final action of each test and subtest', () => {
   const output = [
@@ -105,6 +105,77 @@ it('the file of a junit name reported twice is the one where it failed', () => {
     '<testcase name="parses" classname="test" file="/r/b.test.js"/>',
   ].join('')
   assert.equal(reportFiles('junit', xml).get('test > parses'), '/r/a.test.js')
+})
+
+const goOutput = (name) => readFileSync(new URL(`fixtures/go/${name}.jsonl`, import.meta.url), 'utf8')
+const GO_BUILD_FAILED = goOutput('build-failed')
+
+it('a Go package that does not compile is one failure named after the package, with the compiler output', () => {
+  assert.deepEqual(goPackageFailures(GO_BUILD_FAILED), {
+    'example.com/shop/b [package failed]': {
+      type: '',
+      message: 'b/b_test.go:6:11: not enough arguments in call to Total',
+      body: 'b/b_test.go:6:11: not enough arguments in call to Total\n\thave (number)\n\twant (int, int)',
+    },
+  })
+  assert.deepEqual([...parseReport('go-json', { output: GO_BUILD_FAILED, xml: '' })], [['TestParse', 'pass']])
+})
+
+it('the compiler output of a Go build failure is that of the build Go names: its own, or that of a package it imports', () => {
+  const failures = goPackageFailures(goOutput('source-build-failed'))
+  assert.deepEqual(Object.keys(failures), ['example.com/shop/b [package failed]', 'example.com/shop/c [package failed]', 'example.com/shop/d [package failed]'])
+  assert.equal(failures['example.com/shop/b [package failed]'].body, 'b/b.go:3:43: undefined: missing')
+  assert.equal(failures['example.com/shop/c [package failed]'].body, 'b/b.go:3:43: undefined: missing')
+  assert.equal(failures['example.com/shop/d [package failed]'].message, 'd/d_test.go:6:13: too many arguments in call to Half')
+})
+
+it('a Go build or setup failure printed as plain text is read too, without its compiler output', () => {
+  const plain = ['# example.com/shop/b [example.com/shop/b.test]', 'b/b_test.go:6:11: undefined: Total', '{"Action":"pass","Package":"example.com/shop/a","Test":"TestParse"}', 'FAIL\texample.com/shop/b [build failed]', 'FAIL\texample.com/shop/c [setup failed]'].join('\n')
+  assert.deepEqual(goPackageFailures(plain), {
+    'example.com/shop/b [package failed]': { type: '', message: 'build failed', body: '' },
+    'example.com/shop/c [package failed]': { type: '', message: 'setup failed', body: '' },
+  })
+})
+
+it('a Go package whose test binary dies before any test is a failure, named by its panic', () => {
+  const error = { type: '', message: 'panic: bad config', body: 'panic: bad config\nexample.com/shop/b.init.0()' }
+  assert.deepEqual(goPackageFailures(goOutput('init-panic')), { 'example.com/shop/b [package failed]': error, 'example.com/shop/c [package failed]': error })
+})
+
+it('a Go package that fails while no test of it reports a failure is a failure: an exit inside a test, or after the tests', () => {
+  const died = { type: '', message: 'unsupported quantity', body: 'unsupported quantity' }
+  assert.deepEqual(goPackageFailures(goOutput('fatal-in-test')), { 'example.com/shop/b [package failed]': died, 'example.com/shop/c [package failed]': died })
+  assert.deepEqual(goPackageFailures(goOutput('exit-after-tests')), {
+    'example.com/shop/b [package failed]': { type: '', message: 'found 1 leaked connection', body: 'found 1 leaked connection' },
+  })
+})
+
+it('a Go package whose test binary exits is one failure whatever its tests did, named by the last line it printed', () => {
+  const failures = goPackageFailures(goOutput('exits'))
+  assert.deepEqual(
+    Object.entries(failures).map(([name, { message, body }]) => [name, message, body]),
+    [
+      ['example.com/shop/early [package failed]', 'exit status 3', 'exit status 3'],
+      ['example.com/shop/noisy [package failed]', 'FAIL: could not reach the price service', 'starting the price service\nFAIL: could not reach the price service'],
+      ['example.com/shop/quiet [package failed]', 'test binary exited while TestExit was running', ''],
+      ['example.com/shop/report [package failed]', 'REPORT_DB is not set', 'REPORT_DB is not set'],
+      ['example.com/shop/warm [package failed]', 'test binary failed', ''],
+    ],
+  )
+})
+
+it('a Go import cycle is named by the line that says so', () => {
+  const failures = goPackageFailures(goOutput('import-cycle'))
+  assert.deepEqual(Object.keys(failures), ['example.com/shop/b [package failed]', 'example.com/shop/c [package failed]'])
+  assert.equal(failures['example.com/shop/c [package failed]'].message, 'imports example.com/shop/b from c.go: import cycle not allowed')
+})
+
+it('a Go package with a failing test, a passing run, a failure line a test binary printed, and a line Go did not write make no package failure', () => {
+  assert.deepEqual(goPackageFailures(goOutput('test-failed')), {})
+  assert.deepEqual(goPackageFailures('{"Action":"pass","Package":"example.com/shop/a","Test":"TestParse"}\n{"Action":"pass","Package":"example.com/shop/a"}'), {})
+  assert.deepEqual(goPackageFailures('{"Action":"output","Package":"example.com/shop/a","Test":"TestParse","Output":"FAIL\\tnot/a/package [build failed]\\n"}'), {})
+  assert.deepEqual(goPackageFailures('{"Action":"output","Package":"example.com/shop/a","Output":"FAIL\\tsome/pkg [build failed]\\n"}\n{"Action":"pass","Package":"example.com/shop/a"}'), {})
+  assert.deepEqual(goPackageFailures('{"Action":"output","Output":5}\n7\nnull\n[1]'), {})
 })
 
 const trx = (framework) => readFileSync(new URL(`fixtures/trx/${framework}.trx`, import.meta.url), 'utf8')

@@ -43,7 +43,9 @@ function suiteRegressions(run, profile, files) {
     // A test that did not pass when the suite was recorded, such as one another run added since,
     // cannot have been broken by this change. That holds only while every recorded test still runs:
     // a file that no longer loads reports one new failure in place of its tests.
-    const unrecorded = before.passing && absent.length === 0 ? newFailures.filter((name) => !before.passing.includes(name)) : []
+    // A package listed as failed is never among the recorded passes: it was broken by this change
+    // unless the recorded failures already have it.
+    const unrecorded = before.passing && absent.length === 0 ? newFailures.filter((name) => !before.passing.includes(name) && !now.packages.includes(name)) : []
     const suspects = newFailures.filter((name) => !unrecorded.includes(name))
     // A new failure counts only if it fails again: a test that passes on a rerun is flaky.
     const rerun = suspects.length > 0 ? runSuite(run.repo, target) : { failing: [], files: {} }
@@ -58,9 +60,10 @@ function suiteRegressions(run, profile, files) {
     ]
     const stopped = now.stopped ? [`${target.key} stopped after ${now.failing.length} failures; more tests may be broken`] : []
     const notRun = absent.length > 0 ? [`not run: ${absent.length} test${absent.length === 1 ? '' : 's'} that passed when the suite was recorded did not run now: ${absent.slice(0, ABSENT_SHOWN).join(', ')}${absent.length > ABSENT_SHOWN ? ', …' : ''}`] : []
+    const nothingPassed = before.passing?.length === 0 ? [`tests not compared: no test of ${target.key} passed when the suite was recorded`] : []
     const notCompared = unrecorded.map((name) => `not compared: ${name} fails now but did not pass when the suite was recorded`)
     const failure = (name) => rerun.failures?.[name] ?? now.failures?.[name]
-    return { broken: broken.map((name) => regression(name, failure(name))), notes: [...notRun, ...notCompared, ...flaky, ...stopped] }
+    return { broken: broken.map((name) => regression(name, failure(name))), notes: [...nothingPassed, ...notRun, ...notCompared, ...flaky, ...stopped] }
   })
   const comparable = new Set(suiteTargets(profile, run.repo, files).map((target) => target.stack.name))
   const unreported = [...new Set(files.map((file) => stackFor(profile, file)?.name).filter((name) => name && !comparable.has(name)))]

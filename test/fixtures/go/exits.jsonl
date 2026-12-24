@@ -1,0 +1,48 @@
+{"Action":"start","Package":"example.com/shop/early"}
+{"Action":"output","Package":"example.com/shop/early","Output":"exit status 3\n"}
+{"Action":"output","Package":"example.com/shop/early","Output":"FAIL\texample.com/shop/early\t0.2s\n"}
+{"Action":"fail","Package":"example.com/shop/early"}
+{"Action":"start","Package":"example.com/shop/noisy"}
+{"Action":"output","Package":"example.com/shop/noisy","Output":"starting the price service\n"}
+{"Action":"output","Package":"example.com/shop/noisy","Output":"FAIL: could not reach the price service\n"}
+{"Action":"output","Package":"example.com/shop/noisy","Output":"FAIL\texample.com/shop/noisy\t0.2s\n"}
+{"Action":"fail","Package":"example.com/shop/noisy"}
+{"Action":"start","Package":"example.com/shop/quiet"}
+{"Action":"run","Package":"example.com/shop/quiet","Test":"TestExit"}
+{"Action":"output","Package":"example.com/shop/quiet","Test":"TestExit","Output":"=== RUN   TestExit\n"}
+{"Action":"output","Package":"example.com/shop/quiet","Output":"FAIL\texample.com/shop/quiet\t0.2s\n"}
+{"Action":"fail","Package":"example.com/shop/quiet"}
+{"Action":"start","Package":"example.com/shop/report"}
+{"Action":"run","Package":"example.com/shop/report","Test":"TestTotal"}
+{"Action":"output","Package":"example.com/shop/report","Test":"TestTotal","Output":"=== RUN   TestTotal\n"}
+{"Action":"output","Package":"example.com/shop/report","Test":"TestTotal","Output":"    report_test.go:9: want 3\n"}
+{"Action":"output","Package":"example.com/shop/report","Test":"TestTotal","Output":"--- FAIL: TestTotal (0.00s)\n"}
+{"Action":"fail","Package":"example.com/shop/report","Test":"TestTotal"}
+{"Action":"run","Package":"example.com/shop/report","Test":"TestZStore"}
+{"Action":"output","Package":"example.com/shop/report","Test":"TestZStore","Output":"=== RUN   TestZStore\n"}
+{"Action":"output","Package":"example.com/shop/report","Test":"TestZStore","Output":"REPORT_DB is not set\n"}
+{"Action":"output","Package":"example.com/shop/report","Output":"FAIL\texample.com/shop/report\t0.2s\n"}
+{"Action":"fail","Package":"example.com/shop/report"}
+{"Action":"start","Package":"example.com/shop/selfprint"}
+{"Action":"output","Package":"example.com/shop/selfprint","Output":"FAIL\texample.com/shop/selfprint [build failed]\n"}
+{"Action":"run","Package":"example.com/shop/selfprint","Test":"TestFine"}
+{"Action":"output","Package":"example.com/shop/selfprint","Test":"TestFine","Output":"=== RUN   TestFine\n"}
+{"Action":"output","Package":"example.com/shop/selfprint","Test":"TestFine","Output":"--- PASS: TestFine (0.00s)\n"}
+{"Action":"pass","Package":"example.com/shop/selfprint","Test":"TestFine"}
+{"Action":"output","Package":"example.com/shop/selfprint","Output":"PASS\n"}
+{"Action":"output","Package":"example.com/shop/selfprint","Output":"ok  \texample.com/shop/selfprint\t0.2s\n"}
+{"Action":"pass","Package":"example.com/shop/selfprint"}
+{"Action":"start","Package":"example.com/shop/warm"}
+{"Action":"run","Package":"example.com/shop/warm","Test":"TestWarm"}
+{"Action":"output","Package":"example.com/shop/warm","Test":"TestWarm","Output":"=== RUN   TestWarm\n"}
+{"Action":"output","Package":"example.com/shop/warm","Test":"TestWarm","Output":"cache warmed: 0 entries\n"}
+{"Action":"output","Package":"example.com/shop/warm","Test":"TestWarm","Output":"--- PASS: TestWarm (0.00s)\n"}
+{"Action":"pass","Package":"example.com/shop/warm","Test":"TestWarm"}
+{"Action":"run","Package":"example.com/shop/warm","Test":"TestLater"}
+{"Action":"output","Package":"example.com/shop/warm","Test":"TestLater","Output":"=== RUN   TestLater\n"}
+{"Action":"output","Package":"example.com/shop/warm","Test":"TestLater","Output":"    warm_test.go:19: not on this platform\n"}
+{"Action":"output","Package":"example.com/shop/warm","Test":"TestLater","Output":"--- SKIP: TestLater (0.00s)\n"}
+{"Action":"skip","Package":"example.com/shop/warm","Test":"TestLater"}
+{"Action":"output","Package":"example.com/shop/warm","Output":"PASS\n"}
+{"Action":"output","Package":"example.com/shop/warm","Output":"FAIL\texample.com/shop/warm\t0.2s\n"}
+{"Action":"fail","Package":"example.com/shop/warm"}

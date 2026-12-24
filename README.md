@@ -60,8 +60,12 @@ already red at the start do not count. A failing test that did not pass in the s
 one another run added since, is listed under Notes as not compared, unless tests that passed in the
 snapshot no longer run: a file that stopped loading reports one new failure in place of its tests, so
 then the new failure is a suspect like any other. Snapshot tests that did not run are listed under
-Notes as not run; a Go package that stops compiling reports no failure at all, so there the note is
-the only sign. A run snapshotted before 0.7.7
+Notes as not run. A Go package that fails in a way its tests do not report (it does not compile, its
+setup fails, or its test binary exits: a panic at init, `log.Fatal` inside a test, `TestMain` after
+the tests passed) stands in the suite as one failing entry, `<package> [package failed]`, which is
+a regression unless the snapshot already had it failing. A run snapshotted before 0.9.14 did not
+record such packages, so one that was already broken then fails verify; adopt the tests again. A
+suite with no passing test in its snapshot is noted: its tests could not be compared. A run snapshotted before 0.7.7
 kept only the failing tests, so there every new failure is still a suspect. jest has no per-test report here, so its suite is noted,
 not compared. A suite that has a snapshot and now times out or reports no test fails verify, since
 nothing could be compared. A test name reported more than once (the same name in two files, packages
@@ -523,6 +527,11 @@ empty), and again with `broken` counted as a miss; the truth lies between the tw
   breaking is not seen.
 - With vitest and Playwright, verify stops the suite a few failures past the snapshot's; in a run
   stopped that way, a file that no longer loads is still listed as not compared.
+- With Go before 1.24, a package that does not compile is listed without its compiler error, and one
+  that has no test file is not listed at all.
+- A Go package whose `TestMain` already exited with an error after its tests when the suite was
+  snapshotted is not recorded as failing while one of its tests fails: Go's output does not tell the
+  two apart. Once the change fixes that test, the package is listed as a regression.
 - A hang before the fix counts as a failing test.
 - Without `report`, verdicts are per test file: one wrong assertion in a file that also catches the
   bug makes the file `broken`.

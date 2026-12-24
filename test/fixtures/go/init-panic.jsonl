@@ -1,0 +1,18 @@
+{"Action":"start","Package":"example.com/shop/a"}
+{"Action":"start","Package":"example.com/shop/b"}
+{"Action":"start","Package":"example.com/shop/c"}
+{"Action":"run","Package":"example.com/shop/a","Test":"TestParse"}
+{"Action":"output","Package":"example.com/shop/a","Test":"TestParse","Output":"=== RUN   TestParse\n"}
+{"Action":"output","Package":"example.com/shop/a","Test":"TestParse","Output":"--- PASS: TestParse (0.00s)\n"}
+{"Action":"pass","Package":"example.com/shop/a","Test":"TestParse"}
+{"Action":"output","Package":"example.com/shop/a","Output":"PASS\n"}
+{"Action":"output","Package":"example.com/shop/a","Output":"ok  \texample.com/shop/a\t0.2s\n"}
+{"Action":"pass","Package":"example.com/shop/a"}
+{"Action":"output","Package":"example.com/shop/c","Output":"panic: bad config\n"}
+{"Action":"output","Package":"example.com/shop/c","Output":"example.com/shop/b.init.0()\n"}
+{"Action":"output","Package":"example.com/shop/c","Output":"FAIL\texample.com/shop/c\t0.2s\n"}
+{"Action":"fail","Package":"example.com/shop/c"}
+{"Action":"output","Package":"example.com/shop/b","Output":"panic: bad config\n"}
+{"Action":"output","Package":"example.com/shop/b","Output":"example.com/shop/b.init.0()\n"}
+{"Action":"output","Package":"example.com/shop/b","Output":"FAIL\texample.com/shop/b\t0.2s\n"}
+{"Action":"fail","Package":"example.com/shop/b"}
