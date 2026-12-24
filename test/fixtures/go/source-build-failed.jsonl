@@ -1,0 +1,25 @@
+{"Action":"start","Package":"example.com/shop/a"}
+{"Action":"run","Package":"example.com/shop/a","Test":"TestParse"}
+{"Action":"output","Package":"example.com/shop/a","Test":"TestParse","Output":"=== RUN   TestParse\n"}
+{"Action":"output","Package":"example.com/shop/a","Test":"TestParse","Output":"--- PASS: TestParse (0.00s)\n"}
+{"Action":"pass","Package":"example.com/shop/a","Test":"TestParse"}
+{"Action":"output","Package":"example.com/shop/a","Output":"PASS\n"}
+{"Action":"output","Package":"example.com/shop/a","Output":"ok  \texample.com/shop/a\t0.2s\n"}
+{"Action":"pass","Package":"example.com/shop/a"}
+{"ImportPath":"example.com/shop/b","Action":"build-output","Output":"# example.com/shop/b\n"}
+{"ImportPath":"example.com/shop/b","Action":"build-output","Output":"b/b.go:3:43: undefined: missing\n"}
+{"ImportPath":"example.com/shop/b","Action":"build-fail"}
+{"Action":"start","Package":"example.com/shop/b"}
+{"Action":"output","Package":"example.com/shop/b","Output":"FAIL\texample.com/shop/b [build failed]\n"}
+{"Action":"fail","Package":"example.com/shop/b","FailedBuild":"example.com/shop/b"}
+{"Action":"start","Package":"example.com/shop/c"}
+{"Action":"output","Package":"example.com/shop/c","Output":"FAIL\texample.com/shop/c [build failed]\n"}
+{"Action":"fail","Package":"example.com/shop/c","FailedBuild":"example.com/shop/b"}
+{"ImportPath":"example.com/shop/d [example.com/shop/d.test]","Action":"build-output","Output":"# example.com/shop/d [example.com/shop/d.test]\n"}
+{"ImportPath":"example.com/shop/d [example.com/shop/d.test]","Action":"build-output","Output":"d/d_test.go:6:13: too many arguments in call to Half\n"}
+{"ImportPath":"example.com/shop/d [example.com/shop/d.test]","Action":"build-output","Output":"\thave (number, number)\n"}
+{"ImportPath":"example.com/shop/d [example.com/shop/d.test]","Action":"build-output","Output":"\twant (int)\n"}
+{"ImportPath":"example.com/shop/d [example.com/shop/d.test]","Action":"build-fail"}
+{"Action":"start","Package":"example.com/shop/d"}
+{"Action":"output","Package":"example.com/shop/d","Output":"FAIL\texample.com/shop/d [build failed]\n"}
+{"Action":"fail","Package":"example.com/shop/d","FailedBuild":"example.com/shop/d [example.com/shop/d.test]"}

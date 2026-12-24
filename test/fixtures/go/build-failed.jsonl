@@ -1,0 +1,10 @@
+{"Time":"2026-12-24T09:45:21.906356+07:00","Action":"run","Package":"example.com/shop/a","Test":"TestParse"}
+{"Time":"2026-12-24T09:45:21.906356+07:00","Action":"pass","Package":"example.com/shop/a","Test":"TestParse","Elapsed":0}
+{"Time":"2026-12-24T09:45:21.906385+07:00","Action":"pass","Package":"example.com/shop/a","Elapsed":0}
+{"ImportPath":"example.com/shop/b [example.com/shop/b.test]","Action":"build-output","Output":"# example.com/shop/b [example.com/shop/b.test]\n"}
+{"ImportPath":"example.com/shop/b [example.com/shop/b.test]","Action":"build-output","Output":"b/b_test.go:6:11: not enough arguments in call to Total\n"}
+{"ImportPath":"example.com/shop/b [example.com/shop/b.test]","Action":"build-output","Output":"\thave (number)\n"}
+{"ImportPath":"example.com/shop/b [example.com/shop/b.test]","Action":"build-output","Output":"\twant (int, int)\n"}
+{"ImportPath":"example.com/shop/b [example.com/shop/b.test]","Action":"build-fail"}
+{"Time":"2026-12-24T09:45:21.907771+07:00","Action":"output","Package":"example.com/shop/b","Output":"FAIL\texample.com/shop/b [build failed]\n"}
+{"Time":"2026-12-24T09:45:21.907775+07:00","Action":"fail","Package":"example.com/shop/b","Elapsed":0,"FailedBuild":"example.com/shop/b [example.com/shop/b.test]"}

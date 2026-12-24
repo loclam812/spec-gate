@@ -1,0 +1,16 @@
+{"ImportPath":"example.com/shop/b","Action":"build-output","Output":"# example.com/shop/b\n"}
+{"ImportPath":"example.com/shop/b","Action":"build-output","Output":"package example.com/shop/b\n"}
+{"ImportPath":"example.com/shop/b","Action":"build-output","Output":"\timports example.com/shop/c from b.go\n"}
+{"ImportPath":"example.com/shop/b","Action":"build-output","Output":"\timports example.com/shop/b from c.go: import cycle not allowed\n"}
+{"ImportPath":"example.com/shop/b","Action":"build-fail"}
+{"Action":"start","Package":"example.com/shop/b"}
+{"Action":"output","Package":"example.com/shop/b","Output":"FAIL\texample.com/shop/b [setup failed]\n"}
+{"Action":"fail","Package":"example.com/shop/b","FailedBuild":"example.com/shop/b"}
+{"ImportPath":"example.com/shop/b","Action":"build-output","Output":"# example.com/shop/c\n"}
+{"ImportPath":"example.com/shop/b","Action":"build-output","Output":"package example.com/shop/b\n"}
+{"ImportPath":"example.com/shop/b","Action":"build-output","Output":"\timports example.com/shop/c from b.go\n"}
+{"ImportPath":"example.com/shop/b","Action":"build-output","Output":"\timports example.com/shop/b from c.go: import cycle not allowed\n"}
+{"ImportPath":"example.com/shop/b","Action":"build-fail"}
+{"Action":"start","Package":"example.com/shop/c"}
+{"Action":"output","Package":"example.com/shop/c","Output":"FAIL\texample.com/shop/c [setup failed]\n"}
+{"Action":"fail","Package":"example.com/shop/c","FailedBuild":"example.com/shop/b"}

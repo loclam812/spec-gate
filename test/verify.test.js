@@ -148,6 +148,31 @@ it('verify fails when a suite with recorded results reports nothing after the ch
   assert.match(report(result), /## Regressions\n\n- node-test in \.: the suite timed out or reported no test, so it could not be compared with its recorded results\n/)
 })
 
+it('verify fails on a Go package that stopped compiling, even when every recorded test still ran', () => {
+  const { repo, cli, verify } = setup()
+  toDone(cli, repo)
+  const runDir = dirname(cli('next').json.report)
+  const profile = JSON.parse(readFileSync(join(runDir, 'profile.json'), 'utf8'))
+  const go = { report: 'go-json', report_file: null, test_command: 'cat guarded.jsonl', suite_command: 'cat suite.jsonl' }
+  writeFileSync(join(runDir, 'profile.json'), JSON.stringify({ ...profile, stacks: profile.stacks.map((stack) => ({ ...stack, ...go })) }))
+  writeFileSync(join(runDir, 'suite-baseline.json'), JSON.stringify({ 'node-test in .': { failing: [], passing: ['TestParse'] } }))
+  writeFile(repo, 'guarded.jsonl', '{"Action":"pass","Package":"example.com/shop/a","Test":"C1: total multiplies price by quantity"}\n')
+  writeFile(repo, 'suite.jsonl', readFileSync(new URL('fixtures/go/source-build-failed.jsonl', import.meta.url), 'utf8'))
+  const result = verify()
+  assert.equal(result.code, 1)
+  assert.match(report(result), /## Regressions\n\n- example\.com\/shop\/b \[package failed\] \(missing: b\/b\.go:3:43: undefined: missing\)\n- example\.com\/shop\/c \[package failed\]/)
+  assert.doesNotMatch(report(result), /not compared/)
+})
+
+it('verify notes a suite whose tests could not be compared because none passed when it was recorded', () => {
+  const { repo, cli, verify } = setup()
+  toDone(cli, repo)
+  writeFile(repo, 'src/total.js', FIXED_TOTAL)
+  const result = verify()
+  assert.equal(result.code, 0)
+  assert.match(report(result), /## Notes\n\n- tests not compared: no test of node-test in \. passed when the suite was recorded\n/)
+})
+
 const RATE_TEST = "import { test } from 'node:test'\nimport assert from 'node:assert/strict'\nimport { rate } from '../src/tax.js'\n\ntest('the rate is two', () => {\n  assert.equal(rate, 2)\n})\n"
 
 it('verify fails when an old test file stops loading, since its tests passed when recorded and no longer run', () => {
@@ -267,6 +292,7 @@ it('a run recorded before passing tests were kept counts every new failure as a 
   const result = verify()
   assert.equal(result.code, 1)
   assert.match(report(result), /## Regressions\n\n- test > a later feature not built yet \(other: not built\)\n/)
+  assert.doesNotMatch(report(result), /tests not compared/)
 })
 
 it('verify lists an existing test the change edited, without failing on it', () => {

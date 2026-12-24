@@ -2,8 +2,9 @@ import { it } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { discoverProfile } from '../cli/lib/profile.js'
-import { caseIdsMissing, changedSince, didNotLoad, hashFiles, failureKind, runnerRoot, runTestFile, withBail, wrongReasons } from '../cli/lib/run-tests.js'
+import { caseIdsMissing, changedSince, didNotLoad, hashFiles, failureKind, runnerRoot, runSuite, runTestFile, withBail, wrongReasons } from '../cli/lib/run-tests.js'
 import { BUGGY_TOTAL, CATCHING_TEST, commitAll, makeFixtureRepo, writeFile } from './helpers.js'
 
 const { repo } = makeFixtureRepo()
@@ -154,6 +155,30 @@ it('wrongReasons accepts a file that did not load on a missing symbol only when 
 
 it('an export that is not there yet is missing code, though node words it as a SyntaxError', () => {
   assert.equal(failureKind(failure("SyntaxError: The requested module '../src/total.js' does not provide an export named 'refund'")), 'missing')
+})
+
+const GO_FIXTURES = fileURLToPath(new URL('fixtures/go', import.meta.url))
+const goSuite = (suite_command) => ({ root: '.', stack: { name: 'go', report: 'go-json', report_file: null, suite_command } })
+
+it('a Go suite counts a package that does not compile as a failing entry, so its vanished tests are not a silent pass', () => {
+  const suite = runSuite(GO_FIXTURES, goSuite('cat build-failed.jsonl'))
+  assert.deepEqual(suite.failing, ['example.com/shop/b [package failed]'])
+  assert.deepEqual(suite.passing, ['TestParse'])
+  assert.deepEqual(suite.reported, ['TestParse', 'example.com/shop/b [package failed]'])
+  assert.equal(suite.failures['example.com/shop/b [package failed]'].message, 'b/b_test.go:6:11: not enough arguments in call to Total')
+  assert.deepEqual(suite.packages, ['example.com/shop/b [package failed]'])
+})
+
+it('only a Go suite is read for package failures', () => {
+  const suite = runSuite(GO_FIXTURES, { root: '.', stack: { name: 'node-test', report: 'junit', report_file: null, suite_command: 'cat build-failed.jsonl' } })
+  assert.equal(suite.failing, null)
+  assert.deepEqual(suite.packages, [])
+})
+
+it('a Go suite where no package compiles still has results to record', () => {
+  const suite = runSuite(GO_FIXTURES, goSuite('grep -v TestParse build-failed.jsonl'))
+  assert.deepEqual(suite.failing, ['example.com/shop/b [package failed]'])
+  assert.deepEqual(suite.passing, [])
 })
 
 it('wrongReasons refuses a broken install: a missing runner or dependency is setup, not missing code', () => {

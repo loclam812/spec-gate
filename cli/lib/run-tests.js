@@ -6,7 +6,7 @@ import { posixPath } from './files.js'
 import { mentionsId } from './text.js'
 import { stackFor } from './profile.js'
 import { renderCommand } from './replay.js'
-import { hasCases, parseReport, reportFailures, reportFiles } from './reports.js'
+import { goPackageFailures, hasCases, parseReport, reportFailures, reportFiles } from './reports.js'
 
 const PLAYWRIGHT_CONFIGS = ['ts', 'js', 'mts', 'mjs', 'cts', 'cjs'].map((ext) => `playwright.config.${ext}`)
 const ROOT_MARKERS = { go: ['go.mod'], vitest: ['package.json'], jest: ['package.json'], 'node-test': ['package.json'], playwright: PLAYWRIGHT_CONFIGS, dotnet: ['*.csproj'] }
@@ -101,11 +101,16 @@ export function withBail(stack, command, maxFailures) {
 
 export function runSuite(repo, { stack, root }, timeoutS = 1800, { maxFailures = null } = {}) {
   const command = withBail(stack, stack.suite_command, maxFailures)
-  const { run, xml, tests } = runReported(stack, join(repo, root), command, timeoutS)
+  const { run, xml, tests: ran } = runReported(stack, join(repo, root), command, timeoutS)
+  // A Go package that fails in a way its tests do not report stands in the suite as one failing entry.
+  // A file run reads the same output through didNotLoad, where it is the expected red.
+  const died = stack.report === 'go-json' ? goPackageFailures(run.output) : {}
+  const packages = Object.keys(died)
+  const tests = [...ran, ...packages.map((name) => ({ name, status: 'fail' }))]
   const named = (status) => (run.timedOut || tests.length === 0 ? null : tests.filter((test) => test.status === status).map((test) => test.name))
   const failing = named('fail')
   const stopped = maxFailures !== null && command !== stack.suite_command && failing !== null && failing.length >= maxFailures
-  return { failing, passing: named('pass'), reported: tests.map((test) => test.name), files: failingFiles(repo, root, stack, xml, failing ?? []), failures: reportFailures(stack.report, xml), stopped, output: run.output.slice(-4000) }
+  return { failing, passing: named('pass'), reported: tests.map((test) => test.name), files: failingFiles(repo, root, stack, xml, failing ?? []), failures: { ...reportFailures(stack.report, xml), ...died }, packages, stopped, output: run.output.slice(-4000) }
 }
 
 function failingFiles(repo, root, stack, xml, failing) {

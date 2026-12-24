@@ -77,6 +77,61 @@ function parseGoJson(output) {
   return worstByName(finals.map((event) => [event.Test, event.Action]))
 }
 
+const GO_NOT_BUILT = /^FAIL\t(\S+) \[(build|setup) failed\]/
+const GO_RUNNER_LINE = /^(=== |--- |PASS$|FAIL(\t|$)|ok  \t|coverage: )/
+
+// A Go package can fail in a way its tests do not report: it does not compile, its setup fails,
+// or its test binary exits (a panic at init, log.Fatal inside a test, TestMain after the tests
+// passed). Its tests then vanish or pass, so the package stands as one failure. Go before 1.24
+// prints a build failure as plain text, whose compiler output is not read.
+export function goPackageFailures(output) {
+  const lines = output.split('\n').map((line) => {
+    try {
+      return JSON.parse(line)
+    } catch {
+      return line
+    }
+  })
+  const events = lines.filter((line) => line && typeof line === 'object' && !Array.isArray(line))
+  const ofTest = (event) => typeof event.Test === 'string'
+  const text = (event) => String(event.Output ?? '').trimEnd()
+  const key = (event) => `${event.Package} ${event.Test}`
+  const tests = events.filter(ofTest)
+  const withTests = new Set(tests.map((event) => event.Package))
+  const withFailedTest = new Set(tests.filter((event) => event.Action === 'fail').map((event) => event.Package))
+  const finished = new Set(tests.filter((event) => ['pass', 'fail', 'skip'].includes(event.Action)).map(key))
+  const unfinished = new Map(tests.filter((event) => !finished.has(key(event))).map((event) => [event.Package, event.Test]))
+  const failed = new Set(events.filter((event) => event.Action === 'fail' && !ofTest(event) && typeof event.Package === 'string').map((event) => event.Package))
+  const notBuilt = new Map(
+    lines.flatMap((line) => {
+      const printed = typeof line === 'string' ? line : line?.Action === 'output' ? text(line) : ''
+      const [, pkg, kind] = printed.match(GO_NOT_BUILT) ?? []
+      // A test binary can print such a line itself; Go's own is about a package that failed and ran no test.
+      return pkg && (typeof line === 'string' || (failed.has(pkg) && !withTests.has(pkg))) ? [[pkg, `${kind} failed`]] : []
+    }),
+  )
+  // A failing test fails its package too. One that started and never finished means the binary
+  // exited, which is told apart so that the package is listed the same before and after a change.
+  const exited = [...failed].filter((pkg) => !notBuilt.has(pkg) && (!withFailedTest.has(pkg) || unfinished.has(pkg)))
+  // The build that failed can be another package's: one that this package imports.
+  const failedBuild = new Map(events.filter((event) => event.Action === 'fail' && typeof event.FailedBuild === 'string').map((event) => [event.Package, event.FailedBuild]))
+  const compiler = (pkg) => events.filter((event) => event.Action === 'build-output' && failedBuild.has(pkg) && event.ImportPath === failedBuild.get(pkg)).map(text).filter((line) => line && !line.startsWith('#'))
+  const printed = (pkg) => events.filter((event) => event.Action === 'output' && event.Package === pkg && !finished.has(key(event))).map(text).filter((line) => line && !GO_RUNNER_LINE.test(line))
+  const failure = (pkg, error, message) => [`${pkg} [package failed]`, { type: '', message: message.trim(), body: error.join('\n') }]
+  return Object.fromEntries([
+    ...[...notBuilt].map(([pkg, kind]) => {
+      const error = compiler(pkg)
+      // An import cycle starts with the package it was found in; the line with a colon says what is wrong.
+      return failure(pkg, error, error.find((line) => line.includes(': ')) ?? kind)
+    }),
+    ...exited.map((pkg) => {
+      const error = printed(pkg)
+      const silent = unfinished.has(pkg) ? `test binary exited while ${unfinished.get(pkg)} was running` : 'test binary failed'
+      return failure(pkg, error, error.find((line) => line.startsWith('panic:')) ?? error.at(-1) ?? silent)
+    }),
+  ])
+}
+
 const TRX_STATUS = { Passed: 'pass', Failed: 'fail', Error: 'fail', Timeout: 'fail', Aborted: 'fail' }
 
 // xUnit names a result by its full method name, NUnit and MSTest by the method alone; the class
