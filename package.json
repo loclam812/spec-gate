@@ -1,6 +1,6 @@
 {
   "name": "spec-gate",
-  "version": "0.9.14",
+  "version": "0.9.15",
   "private": true,
   "type": "module",
   "bin": { "spec-gate": "cli/spec-gate.js" },
