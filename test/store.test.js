@@ -1,11 +1,11 @@
 import { describe, it } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, symlinkSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { mkdirSync, symlinkSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { git } from '../cli/lib/exec.js'
 import { legacyStoreProblem, repoSlug, sampleDir, slugFromPath, slugFromRemote, storeRoot, workDir } from '../cli/lib/store.js'
-import { makeFixtureRepo } from './helpers.js'
+import { makeFixtureRepo, tempDir } from './helpers.js'
 
 describe('slugFromRemote', () => {
   const cases = [
@@ -49,7 +49,7 @@ it('workDir names neither the repository nor the sample, and stays out of the sy
 })
 
 describe('store location outside ~/.claude', () => {
-  const home = () => mkdtempSync(join(tmpdir(), 'sg-user-'))
+  const home = () => tempDir('sg-user-')
 
   it('defaults to ~/.spec-gate, since Claude Code refuses writes under ~/.claude', () => {
     assert.equal(storeRoot({}, '/home/me'), join('/home/me', '.spec-gate'))
