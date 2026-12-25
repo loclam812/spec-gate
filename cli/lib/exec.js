@@ -27,14 +27,6 @@ function childEnv() {
   return env
 }
 
-function killGroup(pid) {
-  try {
-    process.kill(-pid, 'SIGKILL')
-  } catch (error) {
-    if (error.code !== 'ESRCH') throw error
-  }
-}
-
 // Git for Windows keeps git under <root>/mingw64/libexec/git-core and bash under <root>/bin.
 function bashBesideGit(env) {
   try {
@@ -53,13 +45,50 @@ export function gitBash(env = process.env) {
 
 const SPAWN_OPTIONS = { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
 
-// The command runs as the leader of its own process group (perl's setpgrp; spawnSync cannot
-// detach), and the whole group is killed after every run: a server or a sleep a test leaves
-// behind must not hold a port or a lock into the next file's run.
+// The command runs as the leader of its own process group (spawnSync cannot detach), and perl
+// kills the whole group once the command ends: a server or a sleep a test leaves behind must not
+// hold a port or a lock into the next file's run. Perl stays behind in spec-gate's group and
+// kills the command's group too when it is signalled (a timeout, Ctrl-C) or when spec-gate is
+// gone: node dies inside spawnSync without a chance to clean up. Node's pid is passed in, since
+// node may be gone before perl could ask for it. The handlers are set before the fork, where a
+// signal would otherwise end perl and leave the new child, and only note the signal: perl holds
+// a signal back while its handler runs. The kill repeats until the group is empty, since a
+// process being forked as it lands is missed. When the command did not exit by itself perl ends
+// by SIGKILL, which reads as no exit code and leaves no crash report. A perl that a script on
+// PATH started as its child would end every command at once, so it starts none and says why.
+const STARTED_BY_ANOTHER = 'spec-gate: perl was started by another program'
+export const IN_OWN_GROUP = `
+use POSIX ':sys_wait_h';
+my $parent = shift @ARGV;
+if (getppid() != $parent) { print STDERR "${STARTED_BY_ANOTHER}\\n"; exit 1 }
+my $signalled;
+$SIG{$_} = sub { $signalled = 1 } for qw(TERM INT HUP QUIT);
+$SIG{CHLD} = sub {};
+my $pid = fork();
+defined $pid or die "fork: $!";
+if (!$pid) { setpgrp(0, 0); exec @ARGV; exit 127 }
+setpgrp($pid, $pid);
+my $done;
+until ($done = waitpid($pid, WNOHANG)) {
+  last if $signalled || getppid() != $parent;
+  select(undef, undef, undef, 0.1);
+}
+my $exited = $done > 0 && !($? & 127);
+my $code = $? >> 8;
+$SIG{CHLD} = 'DEFAULT';
+for (1..20) {
+  kill('KILL', -$pid) or last;
+  select(undef, undef, undef, 0.01);
+  waitpid($pid, WNOHANG);
+}
+exit($code) if $exited;
+kill 'KILL', $$;
+`
+
 function runPosix(command, cwd, timeoutS) {
-  const result = spawnSync('perl', ['-e', 'setpgrp(0, 0); exec @ARGV', '/bin/sh', '-c', command], { cwd, env: childEnv(), timeout: timeoutS * 1000, ...SPAWN_OPTIONS })
+  const result = spawnSync('perl', ['-e', IN_OWN_GROUP, String(process.pid), '/bin/sh', '-c', command], { cwd, env: childEnv(), timeout: timeoutS * 1000, ...SPAWN_OPTIONS })
   if (result.error?.code === 'ENOENT') throw new Error('perl is required on PATH to run test commands')
-  if (result.pid) killGroup(result.pid)
+  if (result.status === 1 && result.stderr === `${STARTED_BY_ANOTHER}\n`) throw new Error('the perl on PATH must be perl itself or a script that starts it with exec, not one that runs it as a child')
   return result
 }
 

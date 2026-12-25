@@ -1,13 +1,13 @@
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, matchesGlob, relative } from 'node:path'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { stringify } from 'yaml'
 import { runTests } from '../tests.js'
 import { spawnTool } from './exec.js'
-import { LOCALE_DIR } from './qc-packet.js'
-import { readPaths, renderPrompt, resultTotals, sessionInfo, watchedPaths, withHidden } from './candidate.js'
-import { readJson, writeJson } from './files.js'
+import { runBlindQc } from './qc-runner.js'
+import { renderPrompt, resultTotals, sessionInfo, watchedPaths, withHidden } from './candidate.js'
+import { writeJson } from './files.js'
 import { answersText, specFiles } from './sample.js'
 import { resetTree } from './workspace.js'
 
@@ -17,9 +17,8 @@ const END_KINDS = ['done', 'stuck', 'split']
 // A driven run spawns several agents; it gets this many agent timeouts in total.
 const RUN_TIMEOUT_FACTOR = 2
 const ARTIFACTS = ['cases.yaml', 'decisions.md', 'events.jsonl', 'ready.md', 'report.md', 'state.json']
-const SOURCE_EXTENSION = /\.(js|jsx|ts|tsx|go|py|java|kt|rb|cs|vue|svelte)$/
 
-// The spec files become the request. Their source lines (see "Writing a sample") are provenance,
+// The spec files become the request. Their source lines (see "Writing a sample" in docs/eval.md) are provenance,
 // not requirement, so they are left out of the sentences the BA must map.
 function requestText(sample) {
   return specFiles(sample)
@@ -108,24 +107,6 @@ function runDirOf(home, run) {
   return join(projects, slug, 'runs', run)
 }
 
-const isDirectory = (path) => statSync(path, { throwIfNoEntry: false })?.isDirectory() === true
-
-function qcReads(agents, preDir, runDir) {
-  const profilePath = runDir ? join(runDir, 'profile.json') : null
-  const globs = profilePath && existsSync(profilePath) ? readJson(profilePath).stacks.flatMap((stack) => stack.test_globs) : []
-  const isTest = (path) => globs.some((glob) => matchesGlob(path, glob))
-  const transcript = agents.filter((agent) => agent.step === 'qc').map((agent) => agent.transcript).join('\n')
-  const counts = (path) =>
-    isDirectory(join(preDir, path))
-      ? !LOCALE_DIR.test(`${path}/`) && !isTest(`${path}/`)
-      : SOURCE_EXTENSION.test(path) && !LOCALE_DIR.test(path) && !isTest(path)
-  const reads = readPaths(transcript, preDir)
-    .map((path) => [relative(preDir, path), relative(realpathSync(preDir), path)].find((rel) => !rel.startsWith('..')))
-    .filter((path) => path !== undefined && counts(path))
-    .map((path) => path || '.')
-  return [...new Set(reads)].sort()
-}
-
 function copyArtifacts(runDir, dest) {
   mkdirSync(dest, { recursive: true })
   for (const name of ARTIFACTS.filter((file) => existsSync(join(runDir, file)))) cpSync(join(runDir, name), join(dest, name))
@@ -145,13 +126,7 @@ function saveArtifacts({ home, runs, outDir, agents, watch, preDir, stuck }) {
     agents: agents.map(({ step, model, model_id, claude_code, usd }) => ({ step, model, model_id, claude_code, usd })),
   })
   if (stuck) writeJson(join(outDir, 'stuck.json'), { reason: stuck })
-  try {
-    writeJson(join(outDir, 'qc-reads.json'), { reads: qcReads(agents, preDir, runDir) })
-  } catch (error) {
-    writeJson(join(outDir, 'qc-reads.json'), { reads: null, error: error.message })
-  } finally {
-    rmSync(home, { recursive: true, force: true })
-  }
+  rmSync(home, { recursive: true, force: true })
 }
 
 function endReason(last) {
@@ -168,7 +143,8 @@ function endReason(last) {
 export function driveSpecToTests(candidate, sample, preDir, outDir, { env = process.env, hide = [], watch = [] } = {}) {
   resetTree(preDir)
   rmSync(outDir, { recursive: true, force: true })
-  const home = mkdtempSync(join(tmpdir(), 'sg-drive-'))
+  // Resolved (/var is /private/var on macOS), so the prompts name the run folder by the path the QC's permission rules do.
+  const home = realpathSync.native(mkdtempSync(join(tmpdir(), 'sg-drive-')))
   const runEnv = { ...env, SPEC_GATE_HOME: home, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1' }
   const requestFile = join(home, 'request.md')
   writeFileSync(requestFile, requestText(sample))
@@ -195,7 +171,9 @@ export function driveSpecToTests(candidate, sample, preDir, outDir, { env = proc
       if (instruction.kind === 'agent') {
         const prompt = `Read ${instruction.prompt_file} and do exactly what it says.`
         const spec = { prompt, model: instruction.model, tools: candidate.allowed_tools, timeoutS: remainingS(), cwd: preDir, home }
-        record({ step: instruction.step, ...spawnAgent(spec, runEnv, hide) })
+        // The QC is the one the skill runs, which cannot open the tree; a candidate's tools would let it.
+        const agent = instruction.step === 'qc' ? withHidden(hide, () => runBlindQc({ dir: runDirOf(home, run) }, instruction, { env: runEnv, timeoutS: spec.timeoutS })) : spawnAgent(spec, runEnv, hide)
+        record({ step: instruction.step, ...agent })
         return cli('submit', '--run', run)
       }
       throw new Error(`driver: unexpected instruction ${instruction.kind}`)

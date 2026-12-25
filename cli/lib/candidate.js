@@ -102,18 +102,6 @@ export function sessionInfo(transcript) {
   return { model_id: init?.model ?? 'unknown', claude_code: init?.claude_code_version ?? 'unknown' }
 }
 
-const READ_TOOLS = ['Read', 'Grep', 'Edit']
-
-export function readPaths(transcript, root) {
-  return toolUses(parseLines(transcript))
-    .filter((use) => READ_TOOLS.includes(use.name))
-    .flatMap((use) => {
-      const paths = PATH_KEYS.map((key) => use.input?.[key]).filter((value) => typeof value === 'string')
-      return use.name === 'Grep' && paths.length === 0 ? ['.'] : paths
-    })
-    .map((value) => resolve(root, value))
-}
-
 function toolPaths(transcript, root) {
   return toolUses(parseLines(transcript))
     .flatMap((use) => (use.name === 'Glob' ? [...PATH_KEYS, 'pattern'] : PATH_KEYS).map((key) => use.input?.[key]))

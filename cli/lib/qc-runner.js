@@ -63,6 +63,8 @@ export function runBlindQc(run, instruction, { env = process.env, timeoutS = 900
       : result.status !== 0
         ? `claude exited ${result.status ?? result.error?.code}: ${(result.stderr ?? '').trim().slice(-300)}`
         : null
-  logEvent(run.dir, { kind: 'qc', model: instruction.model, ...sessionInfo(result.stdout ?? ''), usd, ...(failure ? { failure } : {}) })
-  return { usd, failure }
+  const transcript = result.stdout ?? ''
+  const session = { model: instruction.model, ...sessionInfo(transcript) }
+  logEvent(run.dir, { kind: 'qc', ...session, usd, ...(failure ? { failure } : {}) })
+  return { ...session, transcript, usd, failure }
 }
