@@ -281,8 +281,7 @@ locks/<hash>.json                         the command running tests in a working
   leave a server running for the next file, and what a background process writes after the command
   has ended is not read. On macOS and Linux the group is also killed when spec-gate itself is
   interrupted or killed while the command runs; only a `kill -9` of spec-gate's whole process group
-  at once still leaves the command running. On Windows a background process holding stdout keeps
-  the run open until its timeout.
+  at once still leaves the command running.
 - On Windows each run is a job object that kills everything still in it when the run ends or times
   out, orphans included. It is built with PowerShell's `Add-Type` and cached as a DLL in `TEMP`;
   where policy blocks `Add-Type` (constrained language mode), the run still works, but what a test
