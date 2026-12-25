@@ -1,5 +1,5 @@
 import { it } from 'node:test'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { stringify } from 'yaml'
@@ -36,8 +36,21 @@ export function withPath(env, dir) {
   return { ...env, [key]: `${dir}${delimiter}${env[key] ?? ''}` }
 }
 
+const tempDirs = []
+process.on('exit', () => {
+  for (const dir of tempDirs) {
+    try {
+      rmSync(dir, { recursive: true, force: true })
+    } catch {
+      // Windows refuses while a process still uses the folder; a leftover must not fail the tests.
+    }
+  }
+})
+
 export function tempDir(prefix = 'sg-test-') {
-  return mkdtempSync(join(tmpdir(), prefix))
+  const dir = mkdtempSync(join(tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
 }
 
 export function writeFile(root, relPath, content) {
