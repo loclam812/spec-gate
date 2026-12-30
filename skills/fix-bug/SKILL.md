@@ -8,29 +8,38 @@ allowed-tools: Bash(node:*), Read, Write, Edit, Glob, Grep, Skill, AskUserQuesti
 # fix-bug
 
 The CLI is `node "${CLAUDE_PLUGIN_ROOT}/cli/spec-gate.js"`, written `spec-gate` below. Run it from
-the repository root; it prints JSON. Never commit or push.
+the repository root; it prints JSON. Never commit or push, even when a skill invoked here says to.
 
 1. **Reproduce, do not fix yet.** Run `spec-gate knowledge path`.
-   - If `bug_skill` is set, invoke that skill with the evidence and tell it: "Only write the
-     failing test that reproduces this bug; do not change any non-test file."
-   - Otherwise write the test yourself, following the knowledge file at `path` if one was found:
-     one test that fails on the current code because of the bug, named after the behaviour.
+   - If `bug_skill` is set, invoke that skill with the evidence now, before judging whether a
+     failing test is practical, and tell it: "Reproduce this bug only: a failing test where one is
+     practical, plus the evidence your steps call for before a fix. Leave no change in a non-test
+     file and stop before you apply a fix." Let it ask the user its own questions. If it cannot be
+     loaded, or rules this evidence out, say so and go on without it or its step 5 checks.
+   - Otherwise, or when the bug skill gave no test, write the test yourself, following the
+     knowledge file at `path` if one was found: one test that fails on the current code because
+     of the bug, named after the behaviour.
    If the evidence is not enough to reproduce the bug, ask the user for what is missing and stop.
 
    **When a failing test is impractical,** do not force one: a test that asserts on mocks or
    constants is worse than none. Examples: the bug lives only in a real third-party service, in
    timing a test cannot pin, or in visual output no runner here can assert on. Before fixing:
-   - tell the user why a failing test is impractical here, and name the closest executable check
-     (a command that shows the bug now: a script, a request, a type check, or the app run with
-     exact steps); run it and show its output;
-   - ask the user (AskUserQuestion) whether to fix without a regression guard; on no, stop.
+   - read "Known traps" in the knowledge file, if one was found; tell the user why a failing test
+     is impractical here, and name the closest executable check (the bug skill's reproduction if
+     it gave one, else a command that shows the bug now: a script, a request, a type check, or the
+     app run with exact steps); run it here and in each environment the traps or the bug skill
+     name for this kind of bug (a runtime version, an OS, a database, a locale); show each
+     output, or say which environment you could not run;
+   - ask the user (AskUserQuestion) whether to fix without a regression guard; on no, stop. A
+     yes overrides a bug-skill rule that requires a failing test before the fix.
 
    On yes, skip steps 2 and 4 (verify needs an adopted test), so nothing checks the rest of the
    suite for you. Before the fix, run each `suite_command` that `spec-gate profile` lists and note
-   the failing tests. Fix the code (step 3), run the same check and the same suites again, and show
-   both. A test that passed before the fix and fails after it is a regression: fix it, or show it
-   and stop. End with the reason, the check, its output before and after, the suite comparison, and
-   the sentence "This fix has no regression guard."
+   the failing tests. Fix the code (step 3), rerun the suites and the check (same environments),
+   and show both. A test that passed before the fix and fails after it is a regression: fix it,
+   or show it and stop. Do step 5, then end with the reason, the check, its output before and
+   after, each environment not verified, the suite comparison, and "This fix has no regression
+   guard."
 2. **Adopt.** Write a one- or two-sentence description of the bug to a temporary file outside the
    repository (`mktemp`), then run
    `spec-gate tests adopt --request-file <file> --file <test> [--file <test> ...]`.
@@ -40,3 +49,13 @@ the repository root; it prints JSON. Never commit or push.
 4. **Verify.** Run `spec-gate verify` and show the `report`: the result, changed test files, red
    tests, regressions and gaps. If it fails, fix the code and verify again; a failure you cannot
    fix is the user's to decide, so show it and stop.
+5. **Project checks.** Skip this step when `bug_skill` is not set. Run the checks that the bug
+   skill, or a file it points to, defines for after a fix, those inside its own fix step
+   included, on the fix already made (from its file if that part of its text is gone), and
+   repeat none of its reproduction or edits. Skip only a check already run after the fix in the
+   same environment, or one that needs a commit, a push or a deploy; name the latter, and each
+   check you could not run, as not verified, with the reason. If one fails, fix the code and
+   repeat everything run since step 3; a failure you cannot fix, or one that was there before
+   the fix, is the user's to decide, so show it and stop. End your last message, below
+   everything else and also when the run stops early, with `Bug skill: <name>, invoked` or
+   `Bug skill: <name>, not invoked, because <reason>`; an impractical test is not a reason.

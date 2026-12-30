@@ -32,7 +32,7 @@ export function section(text, name) {
   return lines.slice(start + 1, end === -1 ? undefined : end).join('\n').trim()
 }
 
-// A repository can name its own skill for turning a bug report into a failing test; fix-bug uses it.
+// A repository can name its own bug-reproduction skill; fix-bug reproduces through it and runs its after-fix checks.
 export function bugSkill(text) {
   return /^Bug-reproduction skill:\s*(\S+)/m.exec(text ?? '')?.[1] ?? null
 }
