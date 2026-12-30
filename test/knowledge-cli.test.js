@@ -1,6 +1,6 @@
 import { it } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { runKnowledge } from '../cli/tests.js'
 import { KNOWLEDGE_FULL, makeFixtureRepo, tempDir, writeFile } from './helpers.js'
@@ -68,4 +68,44 @@ it('knowledge path names the repository\'s test-writing skill when the file decl
   writeFile(repo, '.claude/testing.md', KNOWLEDGE_FULL.replace('## Run\n', '## Run\nTest-writing skill: write-shop-tests\n'))
   assert.equal(run('path').json.test_skill, 'write-shop-tests')
   assert.match(readFileSync(run('draft').json.prompt_file, 'utf8'), /Test-writing skill: <skill name>/)
+})
+
+it('knowledge path says when the file looks stale', () => {
+  const { repo, run } = setup()
+  assert.equal(run('path').json.stale, null)
+  writeFile(repo, '.claude/testing.md', KNOWLEDGE_FULL)
+  assert.equal(run('path').json.stale, null)
+  writeFile(repo, '.claude/skills/bug-from-evidence/SKILL.md', 'x\n')
+  assert.equal(run('path').json.stale.unnamed_bug_skill, 'bug-from-evidence')
+})
+
+it('knowledge path dates a hand-edited file from the draft in the store', () => {
+  const { repo, run } = setup()
+  const { output } = run('draft').json
+  writeFile(repo, '.claude/testing.md', KNOWLEDGE_FULL.replace('## Run\n', '## Run\nSource: package.json\n'))
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000)
+  utimesSync(join(repo, '.claude', 'testing.md'), tomorrow, tomorrow)
+  assert.equal(run('path').json.stale, null)
+  writeFileSync(output, KNOWLEDGE_FULL)
+  utimesSync(output, new Date('2019-01-01'), new Date('2019-01-01'))
+  assert.deepEqual(run('path').json.stale.sources_changed, ['package.json'])
+})
+
+it('knowledge draft on a repository that has a knowledge file asks for an update of it', () => {
+  const { repo, run } = setup()
+  const first = run('draft').json
+  assert.equal(first.current, null)
+  assert.match(readFileSync(first.prompt_file, 'utf8'), /Current knowledge file: None\./)
+  writeFile(repo, '.claude/testing.md', KNOWLEDGE_FULL)
+  const update = run('draft').json
+  assert.equal(update.current, join(repo, '.claude', 'testing.md'))
+  assert.ok(readFileSync(update.prompt_file, 'utf8').includes(`Current knowledge file: ${update.current}`))
+})
+
+it('knowledge draft removes the draft of an earlier run, so a failed agent cannot pass the check with it', () => {
+  const { run } = setup()
+  const { output } = run('draft').json
+  writeFileSync(output, KNOWLEDGE_FULL)
+  run('draft')
+  assert.equal(existsSync(output), false)
 })

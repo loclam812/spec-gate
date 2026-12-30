@@ -29,20 +29,21 @@ harness's `generate` also needs the Claude Code CLI.
 
 | Skill | When | Does |
 |---|---|---|
-| `/spec-gate:fix-bug <evidence>` | a bug to fix | reproduce it as a failing test first (with the repository's own bug-reproduction skill when the knowledge file names one), adopt the test, fix, then verify-changes; when a failing test is impractical, it names the closest executable check, asks before fixing without a guard, and compares the test suites before and after the fix |
+| `/spec-gate:fix-bug <evidence>` | a bug to fix | reproduce it as a failing test first, adopt the test, fix, then verify-changes; when a failing test is impractical, it reads the knowledge file's Known traps, names the closest executable check and runs it in every environment they name, asks before fixing without a guard, and compares the test suites before and after the fix. When the knowledge file names the repository's own bug-reproduction skill, that skill reproduces the bug on both paths, its checks for after a fix run before the report, and the report ends with a `Bug skill:` line |
 | `/spec-gate:adopt-tests` | after another skill wrote a failing test (a bug reproduction, or tests written before a feature), before the fix | each test must fail now for the right reason, and code that is not written yet (a missing module or export) is one; the files are guarded and the suites snapshotted, so verify-changes can check the fix |
 | `/spec-gate:verify-changes` | after implementing | the test files are unchanged, the new tests pass, the whole suite is compared with its state before the change, and a report traces every sentence of the request to a result |
 | `/spec-gate:spec-to-tests <request>` | before implementing, only when you ask for it | a blind QC derives cases from the request, asks only about risky gaps, you approve once at Ready, then tests are written and proven red for the right reason |
-| `/spec-gate:learn-project` | first use in a repository, or when migrating an old test-writing skill | drafts the repository's testing knowledge file for you to review |
+| `/spec-gate:learn-project` | first use in a repository, when the knowledge file has gone stale, or when migrating an old test-writing skill | drafts the repository's testing knowledge file, or an update of it, for you to review |
 
 `spec-to-tests` and `learn-project` spawn agents and cost money: `spec-to-tests` runs only when you
 ask for it, and `learn-project` asks first. `fix-bug`, `adopt-tests` and `verify-changes` spawn no
-agent; `verify-changes` asks before it runs, because it reruns the suites.
+agent of their own (`fix-bug` asks before it refreshes a stale knowledge file through
+`learn-project`); `verify-changes` asks before it runs, because it reruns the suites.
 
 ### The flow
 
 ```
-fix-bug:         failing test that reproduces the bug → adopt-tests → fix → verify-changes
+fix-bug:         failing test that reproduces the bug → adopt-tests → fix → verify-changes → the bug skill's after-fix checks
 adopt-tests:     tests exist → each red for the right reason → files guarded → suites snapshotted
 verify-changes:  guarded files unchanged → existing tests edited listed → new tests green → suites compared → verify.md
 spec-to-tests:   discover → qc ⇄ ask → ready → write-tests → check → done   (on request)
@@ -193,10 +194,22 @@ run. The tests stay in the repository and keep guarding the behaviour.
 ```
 
 The test writer reads all of it; the blind QC reads only Domain terms. `learn-project` cites a
-source for each section ("from vitest.config.ts", "from the old <skill> skill").
+source for each section ("from vitest.config.ts", "from the old <skill> skill"). `fix-bug` reads
+Known traps when it fixes without a test, and runs its check in every environment they name. A
+`Bug-reproduction skill: <name>` line under `## Run` names the repository's own skill for bugs:
+`fix-bug` reproduces through it and runs the checks it defines for after a fix, along with those
+Known traps define.
+
+Nothing rewrites the file on its own. `spec-gate knowledge path` reports it `stale` when half of
+the files its `Source:` lines cite changed or went away after it was written (a hand edit does
+not reset that date while the draft `learn-project` last wrote is older), or when it names no
+bug skill while `.claude/skills` holds one named `bug…` that it does not rule out with a
+`Not a bug-reproduction skill: <name>` line. `fix-bug` then asks whether to refresh it first and
+`spec-to-tests` says so once; `learn-project` on a repository that has a file drafts an update of
+it, shows what changed, and keeps the old file as `knowledge.md.bak` in the store.
 
 ```bash
-spec-gate knowledge path                      # where it is, or where it would go
+spec-gate knowledge path                      # where it is, or where it would go; is it stale
 spec-gate knowledge check --file <path>       # are all six sections there
 spec-gate knowledge draft [--old-skill <dir>] # the prompt and output path for the learn-project agent
 ```

@@ -1,4 +1,4 @@
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -12,7 +12,7 @@ import { adoptTests, nextInstruction, submitStep } from './lib/tests-steps.js'
 import { runBlindQc } from './lib/qc-runner.js'
 import { amendTest, dropCase } from './lib/drop-case.js'
 import { projectDir, repoSlug } from './lib/store.js'
-import { bugSkill, findKnowledge, testSkill, knowledgeErrors, knowledgePaths } from './lib/knowledge.js'
+import { bugSkill, findKnowledge, staleness, testSkill, knowledgeErrors, knowledgePaths } from './lib/knowledge.js'
 import { renderPrompt } from './lib/candidate.js'
 
 const OPTIONS = {
@@ -149,15 +149,19 @@ const KNOWLEDGE_USAGE = 'usage: spec-gate knowledge <path|check|draft> [--repo <
 const skillFiles = (path) =>
   path.endsWith('SKILL.md') ? [path] : readdirSync(path, { recursive: true }).filter((entry) => entry.endsWith('SKILL.md')).map((entry) => join(path, entry))
 
+const draftPath = (slug, env) => join(projectDir(slug, env), 'knowledge.draft.md')
+
 function draftKnowledge(values, repo, slug, env) {
   const dir = projectDir(slug, env)
   mkdirSync(dir, { recursive: true })
-  const output = join(dir, 'knowledge.draft.md')
+  const output = draftPath(slug, env)
   const found = values['old-skill'] ? skillFiles(resolve(values['old-skill'])) : []
-  const prompt = renderPrompt(readFileSync(LEARN_PROMPT, 'utf8'), { repo, output, old_skills: found.length > 0 ? found.join(', ') : 'None.' })
+  rmSync(output, { force: true })
+  const current = findKnowledge(repo, slug, env)?.path ?? null
+  const prompt = renderPrompt(readFileSync(LEARN_PROMPT, 'utf8'), { repo, output, old_skills: found.length > 0 ? found.join(', ') : 'None.', current: current ?? 'None.' })
   const promptFile = join(dir, 'learn-project.prompt.md')
   writeFileSync(promptFile, prompt)
-  return { prompt_file: promptFile, output, model: 'sonnet' }
+  return { prompt_file: promptFile, output, model: 'sonnet', current }
 }
 
 export function runKnowledge(argv, { env = process.env, out = process.stdout } = {}) {
@@ -168,7 +172,7 @@ export function runKnowledge(argv, { env = process.env, out = process.stdout } =
   if (command === 'path') {
     const paths = knowledgePaths(repo, slug, env)
     const found = findKnowledge(repo, slug, env)
-    print(out, { found: found !== null, path: found?.path ?? null, repo_path: paths.repo, store_path: paths.store, bug_skill: bugSkill(found?.text), test_skill: testSkill(found?.text) })
+    print(out, { found: found !== null, path: found?.path ?? null, repo_path: paths.repo, store_path: paths.store, bug_skill: bugSkill(found?.text), test_skill: testSkill(found?.text), stale: staleness(found, repo, draftPath(slug, env)) })
     return 0
   }
   if (command === 'check') {

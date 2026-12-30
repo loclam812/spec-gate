@@ -1,6 +1,6 @@
 ---
 name: learn-project
-description: Draft this repository's testing knowledge file (how tests run, where they go, helpers, mocking rules, traps, domain terms) for the user to review, optionally from an old project test-writing skill. Offer it on first use of spec-gate in a repository and ask before running; it spawns one agent.
+description: Draft or refresh this repository's testing knowledge file (how tests run, where they go, helpers, mocking rules, traps, domain terms) for the user to review, optionally from an old project test-writing skill. Offer it on first use of spec-gate in a repository, or when `spec-gate knowledge path` reports the file stale, and ask before running; it spawns one agent.
 argument-hint: "[path to an old test-writing skill]"
 allowed-tools: Bash(node:*), Read, Write, Agent, AskUserQuestion
 ---
@@ -17,3 +17,7 @@ the repository root.
 3. Show the draft. Ask where to keep it: `.claude/testing.md` in the repository (commit it to share
    with the team, or add it to `.git/info/exclude` to keep it personal) or the personal store path
    from `spec-gate knowledge path`. Copy it there only after the user says so.
+
+   When `current` is set the draft is an update of that file: show what changed against it, not
+   the whole draft, and ask whether to replace it. On yes, first copy the current file to
+   `knowledge.md.bak` beside the draft, then put the draft in its place.
