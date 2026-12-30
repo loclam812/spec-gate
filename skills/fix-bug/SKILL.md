@@ -10,7 +10,11 @@ allowed-tools: Bash(node:*), Read, Write, Edit, Glob, Grep, Skill, AskUserQuesti
 The CLI is `node "${CLAUDE_PLUGIN_ROOT}/cli/spec-gate.js"`, written `spec-gate` below. Run it from
 the repository root; it prints JSON. Never commit or push, even when a skill invoked here says to.
 
-1. **Reproduce, do not fix yet.** Run `spec-gate knowledge path`.
+1. **Reproduce, do not fix yet.** Run `spec-gate knowledge path`. If `stale` is set, tell the user
+   in one line what changed (`sources_changed`, `unnamed_bug_skill`) and ask once (AskUserQuestion)
+   whether to refresh the knowledge file first with the learn-project skill, which spawns one
+   agent; on yes, do that and run `spec-gate knowledge path` again. On no, with no answer, or if
+   it is still stale, go on with the file as it is.
    - If `bug_skill` is set, invoke that skill with the evidence now, before judging whether a
      failing test is practical, and tell it: "Reproduce this bug only: a failing test where one is
      practical, plus the evidence your steps call for before a fix. Leave no change in a non-test
@@ -50,12 +54,13 @@ the repository root; it prints JSON. Never commit or push, even when a skill inv
    tests, regressions and gaps. If it fails, fix the code and verify again; a failure you cannot
    fix is the user's to decide, so show it and stop.
 5. **Project checks.** Skip this step when `bug_skill` is not set. Run the checks that the bug
-   skill, or a file it points to, defines for after a fix, those inside its own fix step
-   included, on the fix already made (from its file if that part of its text is gone), and
-   repeat none of its reproduction or edits. Skip only a check already run after the fix in the
-   same environment, or one that needs a commit, a push or a deploy; name the latter, and each
-   check you could not run, as not verified, with the reason. If one fails, fix the code and
-   repeat everything run since step 3; a failure you cannot fix, or one that was there before
-   the fix, is the user's to decide, so show it and stop. End your last message, below
-   everything else and also when the run stops early, with `Bug skill: <name>, invoked` or
-   `Bug skill: <name>, not invoked, because <reason>`; an impractical test is not a reason.
+   skill, a file it points to, or "Known traps" in the knowledge file defines for after a fix,
+   those inside the skill's own fix step included, on the fix already made (from the skill's
+   file if that part of its text is gone), and repeat none of its reproduction or edits. Skip
+   only a check already run after the fix in the same environment, or one that needs a commit,
+   a push or a deploy; name the latter, and each check you could not run, as not verified, with
+   the reason. If one fails, fix the code and repeat everything run since step 3; a failure you
+   cannot fix, or one that was there before the fix, is the user's to decide, so show it and
+   stop. End your last message, below everything else and also when the run stops early, with
+   `Bug skill: <name>, invoked` or `Bug skill: <name>, not invoked, because <reason>`; an
+   impractical test is not a reason.

@@ -33,11 +33,12 @@ harness's `generate` also needs the Claude Code CLI.
 | `/spec-gate:adopt-tests` | after another skill wrote a failing test (a bug reproduction, or tests written before a feature), before the fix | each test must fail now for the right reason, and code that is not written yet (a missing module or export) is one; the files are guarded and the suites snapshotted, so verify-changes can check the fix |
 | `/spec-gate:verify-changes` | after implementing | the test files are unchanged, the new tests pass, the whole suite is compared with its state before the change, and a report traces every sentence of the request to a result |
 | `/spec-gate:spec-to-tests <request>` | before implementing, only when you ask for it | a blind QC derives cases from the request, asks only about risky gaps, you approve once at Ready, then tests are written and proven red for the right reason |
-| `/spec-gate:learn-project` | first use in a repository, or when migrating an old test-writing skill | drafts the repository's testing knowledge file for you to review |
+| `/spec-gate:learn-project` | first use in a repository, when the knowledge file has gone stale, or when migrating an old test-writing skill | drafts the repository's testing knowledge file, or an update of it, for you to review |
 
 `spec-to-tests` and `learn-project` spawn agents and cost money: `spec-to-tests` runs only when you
 ask for it, and `learn-project` asks first. `fix-bug`, `adopt-tests` and `verify-changes` spawn no
-agent; `verify-changes` asks before it runs, because it reruns the suites.
+agent of their own (`fix-bug` asks before it refreshes a stale knowledge file through
+`learn-project`); `verify-changes` asks before it runs, because it reruns the suites.
 
 ### The flow
 
@@ -196,10 +197,18 @@ The test writer reads all of it; the blind QC reads only Domain terms. `learn-pr
 source for each section ("from vitest.config.ts", "from the old <skill> skill"). `fix-bug` reads
 Known traps when it fixes without a test, and runs its check in every environment they name. A
 `Bug-reproduction skill: <name>` line under `## Run` names the repository's own skill for bugs:
-`fix-bug` reproduces through it and runs the checks it defines for after a fix.
+`fix-bug` reproduces through it and runs the checks it defines for after a fix, along with those
+Known traps define.
+
+Nothing rewrites the file on its own. `spec-gate knowledge path` reports it `stale` when half of
+the files its `Source:` lines cite changed or went away after it was written, or when it names no
+bug skill while `.claude/skills` holds one named `bug…` that it does not rule out with a
+`Not a bug-reproduction skill: <name>` line. `fix-bug` then asks whether to refresh it first and
+`spec-to-tests` says so once; `learn-project` on a repository that has a file drafts an update of
+it, shows what changed, and keeps the old file as `knowledge.md.bak` in the store.
 
 ```bash
-spec-gate knowledge path                      # where it is, or where it would go
+spec-gate knowledge path                      # where it is, or where it would go; is it stale
 spec-gate knowledge check --file <path>       # are all six sections there
 spec-gate knowledge draft [--old-skill <dir>] # the prompt and output path for the learn-project agent
 ```
