@@ -63,6 +63,11 @@ it('the learn-project prompt asks for the bug-reproduction skill line', () => {
   assert.match(readFileSync(run('draft').json.prompt_file, 'utf8'), /Bug-reproduction skill: <skill name>/)
 })
 
+it('the learn-project prompt asks for full Source paths, which the stale check resolves from the repository root', () => {
+  const { run } = setup()
+  assert.match(readFileSync(run('draft').json.prompt_file, 'utf8'), /each as its full path from the repository root/)
+})
+
 it('knowledge path names the repository\'s test-writing skill when the file declares one', () => {
   const { repo, run } = setup()
   writeFile(repo, '.claude/testing.md', KNOWLEDGE_FULL.replace('## Run\n', '## Run\nTest-writing skill: write-shop-tests\n'))
