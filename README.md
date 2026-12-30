@@ -286,7 +286,7 @@ candidates/<name>/                        your own evaluation candidates
 locks/<hash>.json                         the command running tests in a working tree, while it runs
 ```
 
-`<slug>` is the repository's normalised remote URL, e.g. `github.com-acme-shop`, or `local-<path>` when it has no `origin` remote.
+`<slug>` is the repository's normalised remote URL, e.g. `github.com-acme-shop`, or `local-<path>` when it has no `origin` remote. A knowledge file written before the remote was added is still found under `local-<path>`; the runs and decisions recorded there are not.
 
 ## Known limits
 

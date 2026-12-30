@@ -20,4 +20,5 @@ the repository root.
 
    When `current` is set the draft is an update of that file: show what changed against it, not
    the whole draft, and ask whether to replace it. On yes, first copy the current file to
-   `knowledge.md.bak` beside the draft, then put the draft in its place.
+   `knowledge.md.bak` beside the draft, then put the draft in its place; for a file in the store
+   that place is `store_path`, even when `current` is under another slug.

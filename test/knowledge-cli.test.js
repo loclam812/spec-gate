@@ -1,7 +1,8 @@
 import { it } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { git } from '../cli/lib/exec.js'
 import { runKnowledge } from '../cli/tests.js'
 import { KNOWLEDGE_FULL, makeFixtureRepo, tempDir, writeFile } from './helpers.js'
 
@@ -23,6 +24,20 @@ it('knowledge path says where the file is or where to create it', () => {
   assert.match(missing.repo_path, /\.claude[/\\]testing\.md$/)
   writeFile(repo, '.claude/testing.md', KNOWLEDGE_FULL)
   assert.equal(run('path').json.found, true)
+})
+
+it('a store file written before the repository had a remote is still found, and a file under the new slug wins', () => {
+  const { repo, env, run } = setup()
+  const before = run('path').json.store_path
+  mkdirSync(dirname(before), { recursive: true })
+  writeFileSync(before, KNOWLEDGE_FULL)
+  git(repo, ['remote', 'add', 'origin', 'https://github.com/acme/shop.git'])
+  const after = run('path').json
+  assert.equal(after.path, before)
+  assert.equal(after.store_path, join(env.SPEC_GATE_HOME, 'projects', 'github.com-acme-shop', 'knowledge.md'))
+  assert.equal(run('draft').json.current, before)
+  writeFileSync(after.store_path, KNOWLEDGE_FULL)
+  assert.equal(run('path').json.path, after.store_path)
 })
 
 it('knowledge check lists missing sections and fails', () => {
