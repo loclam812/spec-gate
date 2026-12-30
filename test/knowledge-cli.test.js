@@ -1,6 +1,6 @@
 import { it } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { runKnowledge } from '../cli/tests.js'
 import { KNOWLEDGE_FULL, makeFixtureRepo, tempDir, writeFile } from './helpers.js'
@@ -77,6 +77,18 @@ it('knowledge path says when the file looks stale', () => {
   assert.equal(run('path').json.stale, null)
   writeFile(repo, '.claude/skills/bug-from-evidence/SKILL.md', 'x\n')
   assert.equal(run('path').json.stale.unnamed_bug_skill, 'bug-from-evidence')
+})
+
+it('knowledge path dates a hand-edited file from the draft in the store', () => {
+  const { repo, run } = setup()
+  const { output } = run('draft').json
+  writeFile(repo, '.claude/testing.md', KNOWLEDGE_FULL.replace('## Run\n', '## Run\nSource: package.json\n'))
+  const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000)
+  utimesSync(join(repo, '.claude', 'testing.md'), tomorrow, tomorrow)
+  assert.equal(run('path').json.stale, null)
+  writeFileSync(output, KNOWLEDGE_FULL)
+  utimesSync(output, new Date('2019-01-01'), new Date('2019-01-01'))
+  assert.deepEqual(run('path').json.stale.sources_changed, ['package.json'])
 })
 
 it('knowledge draft on a repository that has a knowledge file asks for an update of it', () => {

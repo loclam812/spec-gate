@@ -122,6 +122,19 @@ it('a committed knowledge file dates from its last commit, and from its own edit
   assert.equal(staleness(found(), repo), null)
 })
 
+it('a hand edit does not make the file look fresh: the draft beside it dates it when the draft is older', () => {
+  const repo = repoCommittedIn2019({ 'package.json': '{}\n', 'vitest.config.js': 'x\n' })
+  writeFile(repo, 'vitest.config.js', 'y\n')
+  commitAt(repo, 'change the config', new Date('2020-01-01'))
+  const draftAt = (when) => knowledgeWrittenAt('the draft', when).path
+  const edited = knowledgeWrittenAt(withRun('Source: package.json, vitest.config.js'), new Date())
+  assert.equal(staleness(edited, repo), null)
+  assert.equal(staleness(edited, repo, join(tempDir(), 'no-draft.md')), null)
+  assert.deepEqual(staleness(edited, repo, draftAt(new Date('2019-06-01'))).sources_changed, ['vitest.config.js'])
+  const declined = knowledgeWrittenAt(edited.text, new Date('2019-06-01'))
+  assert.equal(staleness(declined, repo, draftAt(new Date())).since, '2019-06-01')
+})
+
 it('a knowledge file that names no bug skill is stale until it rules on the one the repository has', () => {
   const repo = repoWithOldDocs()
   const tomorrow = new Date(Date.now() + DAY)

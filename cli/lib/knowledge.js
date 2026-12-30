@@ -60,6 +60,13 @@ function writtenAt(path, repo) {
   return seconds ? new Date((seconds + 1) * 1000) : statSync(path).mtime
 }
 
+// A hand edit checks one line, not the file: the draft is the last copy that was checked against the code.
+function checkedAt(found, repo, draft) {
+  const written = writtenAt(found.path, repo)
+  const drafted = draft ? statSync(draft, { throwIfNoEntry: false })?.mtime : null
+  return drafted && drafted < written ? drafted : written
+}
+
 const covers = (files, source) => files.some((file) => file === source || file.startsWith(`${source.replace(/\/$/, '')}/`))
 
 function changedSources(text, since, repo) {
@@ -83,10 +90,10 @@ function unnamedBugSkill(text, repo) {
 }
 
 // Stale: half of the cited sources changed since the file was written, or the repository has a bug skill the file does not rule on.
-export function staleness(found, repo) {
+export function staleness(found, repo, draft) {
   if (!found) return null
   try {
-    const since = writtenAt(found.path, repo)
+    const since = checkedAt(found, repo, draft)
     const { sources, changed } = changedSources(found.text, since, repo)
     const skill = unnamedBugSkill(found.text, repo)
     if (changed.length * 2 < Math.max(sources.length, 1) && !skill) return null

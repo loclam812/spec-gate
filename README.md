@@ -201,7 +201,8 @@ Known traps when it fixes without a test, and runs its check in every environmen
 Known traps define.
 
 Nothing rewrites the file on its own. `spec-gate knowledge path` reports it `stale` when half of
-the files its `Source:` lines cite changed or went away after it was written, or when it names no
+the files its `Source:` lines cite changed or went away after it was written (a hand edit does
+not reset that date while the draft `learn-project` last wrote is older), or when it names no
 bug skill while `.claude/skills` holds one named `bug…` that it does not rule out with a
 `Not a bug-reproduction skill: <name>` line. `fix-bug` then asks whether to refresh it first and
 `spec-to-tests` says so once; `learn-project` on a repository that has a file drafts an update of

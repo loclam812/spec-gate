@@ -149,10 +149,12 @@ const KNOWLEDGE_USAGE = 'usage: spec-gate knowledge <path|check|draft> [--repo <
 const skillFiles = (path) =>
   path.endsWith('SKILL.md') ? [path] : readdirSync(path, { recursive: true }).filter((entry) => entry.endsWith('SKILL.md')).map((entry) => join(path, entry))
 
+const draftPath = (slug, env) => join(projectDir(slug, env), 'knowledge.draft.md')
+
 function draftKnowledge(values, repo, slug, env) {
   const dir = projectDir(slug, env)
   mkdirSync(dir, { recursive: true })
-  const output = join(dir, 'knowledge.draft.md')
+  const output = draftPath(slug, env)
   const found = values['old-skill'] ? skillFiles(resolve(values['old-skill'])) : []
   rmSync(output, { force: true })
   const current = findKnowledge(repo, slug, env)?.path ?? null
@@ -170,7 +172,7 @@ export function runKnowledge(argv, { env = process.env, out = process.stdout } =
   if (command === 'path') {
     const paths = knowledgePaths(repo, slug, env)
     const found = findKnowledge(repo, slug, env)
-    print(out, { found: found !== null, path: found?.path ?? null, repo_path: paths.repo, store_path: paths.store, bug_skill: bugSkill(found?.text), test_skill: testSkill(found?.text), stale: staleness(found, repo) })
+    print(out, { found: found !== null, path: found?.path ?? null, repo_path: paths.repo, store_path: paths.store, bug_skill: bugSkill(found?.text), test_skill: testSkill(found?.text), stale: staleness(found, repo, draftPath(slug, env)) })
     return 0
   }
   if (command === 'check') {
