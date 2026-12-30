@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, posix, relative } from 'node:path'
 import { tryGit } from './exec.js'
-import { projectDir } from './store.js'
+import { projectDir, slugFromPath } from './store.js'
 
 export const KNOWLEDGE_SECTIONS = ['Run', 'Where tests go', 'Helpers and fixtures', 'Mocking rules', 'Known traps', 'Domain terms']
 const MAX_LINES = 200
@@ -10,9 +10,15 @@ export function knowledgePaths(repo, slug, env) {
   return { repo: join(repo, '.claude', 'testing.md'), store: join(projectDir(slug, env), 'knowledge.md') }
 }
 
+// The slug a repository had before it got an origin remote, so its file is not lost when one is added.
+function storePathBeforeRemote(repo, env) {
+  const gitDir = tryGit(repo, ['rev-parse', '--path-format=absolute', '--git-common-dir'])
+  return gitDir ? [knowledgePaths(repo, slugFromPath(gitDir), env).store] : []
+}
+
 export function findKnowledge(repo, slug, env) {
   const paths = knowledgePaths(repo, slug, env)
-  const path = [paths.repo, paths.store].find((candidate) => existsSync(candidate))
+  const path = [paths.repo, paths.store, ...storePathBeforeRemote(repo, env)].find((candidate) => existsSync(candidate))
   return path ? { path, text: readFileSync(path, 'utf8') } : null
 }
 
