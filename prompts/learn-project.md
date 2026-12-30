@@ -10,7 +10,8 @@ no longer true, add what is missing, and keep word for word a line you verified,
 file can confirm or contradict. Carry no line over unchecked.
 
 Write {{output}} with exactly these sections, each short and concrete — commands, real paths,
-one-line usages. Under each heading, start with `Source:` and the files you took it from.
+one-line usages. Under each heading, start with `Source:` and the files you took it from, separated
+by commas, each as its full path from the repository root (`docs/testing/api.md`, never `api.md`).
 
     # Testing knowledge: <repository directory name>
     ## Run
